@@ -38,6 +38,7 @@ public static class ProviderSetup
         Client(Timeline, 15);
         Client(Alternate, 8);
         Client(Notices, 15);
+        Client(nameof(Geocoder), 8).AddTypedClient<Geocoder>().WithQuota(ApiService.Search);
         Client(nameof(TravelSummary), 8).AddTypedClient<TravelSummary>().WithQuota(ApiService.Summary);
 
         HttpClient Http(IServiceProvider sp, string name) => sp.GetRequiredService<IHttpClientFactory>().CreateClient(name);
