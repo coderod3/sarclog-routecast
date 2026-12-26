@@ -1,118 +1,47 @@
-﻿using Microsoft.OpenApi.Models;
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.OpenApi;
 using RouteCast.Api.Data.Config;
-using RouteCast.Api.Helpers;
-using RouteCast.Api.Middlewares;
-using RouteCast.Api.Services;
-using RouteCast.Api.Services.Interfaces;
-using RouteCast.Api.Services.Requests;
+using RouteCast.Api.Hosting;
+using RouteCast.Api.Providers;
 
 var builder = WebApplication.CreateBuilder(args);
+var config = builder.Configuration;
+if (builder.Environment.IsDevelopment())
+    config.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false).AddEnvironmentVariables();
+RequiredSettings.Validate(config, builder.Environment);
 
-builder.Services.AddDatabaseConfiguration(builder.Configuration);
-
-builder.Services.AddHttpContextAccessor();
-
-builder.Services.ConfigureJwtAuthentication(builder.Configuration);
-
-builder.Services.AddScoped<IAuthService, AuthService>();
-
-builder.Services.AddScoped<BaseApiClient>();
-
-builder.Services.AddScoped<
-    IRouteAnalysisService,
-    RouteAnalysisService>();
-    
-builder.Services.AddScoped<
-    IRouteSamplingService,
-    RouteSamplingService>();
-
-builder.Services.AddScoped<
-    IWeatherRiskService,
-    WeatherRiskService>();
-    
-// Registrar o serviço de rota
-builder.Services.AddHttpClient<IRouteService, RouteService>();
-
-builder.Services.AddHttpClient<
-    IWeatherService,
-    VisualCrossingService>();
-
-builder.Services.AddControllers()
-    .AddJsonOptions(options =>
-    {
-        options.JsonSerializerOptions.PropertyNamingPolicy = null;
-    });
-
-builder.Services.AddCors(options =>
+builder.Services.AddMemoryCache();
+builder.Services.AddDatabaseConfiguration(config);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddProviders(config);
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
+    .WithOrigins(config.GetSection("Cors:Origins").Get<string[]>() ?? []).AllowAnyMethod().AllowAnyHeader()));
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.AddPolicy("ProductionPolicy", policy =>
-        policy.WithOrigins(
-                  "http://localhost:5173",
-                  "https://sarclog-routecast.vercel.app"
-              )
-              .AllowAnyMethod()
-              .AllowAnyHeader());
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
 });
-
-// Configuração do Swaggerr
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
+builder.Services.AddSwaggerGen(options =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "RouteCast API",
-        Version = "v1",
-        Description = "API para o projeto RouteCast"
-    });
-
-    // Configuração para autenticação JWT no Swagger
-    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-    {
-        Description = "JWT Authorization header usando o esquema Bearer. Exemplo: \"Authorization: Bearer {token}\"",
-        Name = "Authorization",
-        In = ParameterLocation.Header,
-        Type = SecuritySchemeType.ApiKey,
-        Scheme = "Bearer"
-    });
-
-    c.AddSecurityRequirement(new OpenApiSecurityRequirement
-    {
-        {
-            new OpenApiSecurityScheme
-            {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
-            },
-            Array.Empty<string>()
-        }
-    });
+    options.SwaggerDoc("v1", new OpenApiInfo { Title = "RouteCast API", Version = "v1" });
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    { Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT" });
+    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    { [new OpenApiSecuritySchemeReference("Bearer", document)] = [] });
 });
 
 var app = builder.Build();
-
-var httpContextAccessor = app.Services.GetRequiredService<IHttpContextAccessor>();
-CurrentUser.Initialize(httpContextAccessor, app.Services);
-
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment()) app.UseSwagger().UseSwaggerUI();
+else
 {
-    // Habilitar Swagger
-    app.UseSwagger();
-    app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "RouteCast API v1"));
-}
-
-
-if (!app.Environment.IsDevelopment()){
+    app.UseForwardedHeaders();
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
-
-app.UseCors("ProductionPolicy");
-
-app.UseAuthentication();
-app.UseAuthorization();
-
-app.MapControllers();
-
+app.UseCors();
+app.MapHealth();
+app.MapWebApp();
 app.Run();

@@ -3,7 +3,7 @@ using RouteCast.Api.Models.Enums;
 
 namespace RouteCast.Api.Models
 {
-    public class User: BasicInfo
+    public class User : BasicInfo
     {
         public string Name { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;

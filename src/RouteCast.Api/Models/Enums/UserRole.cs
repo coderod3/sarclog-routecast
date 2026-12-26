@@ -4,7 +4,9 @@ namespace RouteCast.Api.Models.Enums
 {
     public enum UserRole
     {
-        Administrator,
-        User
+        Administrator = 0,
+        User = 1,
+        Manager = 10,
+        Driver = 11
     }
 }
