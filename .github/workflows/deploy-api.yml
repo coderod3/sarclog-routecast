@@ -1,13 +1,6 @@
 name: Deploy RouteCast API to Heroku
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "src/RouteCast.Api/**"
-      - ".github/workflows/deploy-api.yml"
-
   workflow_dispatch:
 
 permissions:
@@ -19,6 +12,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     name: Build and deploy API
     runs-on: ubuntu-latest
 
@@ -28,10 +22,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup .NET 8
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Restore dependencies
         run: dotnet restore src/RouteCast.Api/RouteCast.Api.csproj
@@ -44,28 +38,35 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Extract API from monorepo
+      - name: Package API with domain
         run: |
-          git subtree split \
-            --prefix src/RouteCast.Api \
-            --branch heroku-deploy
+          scripts/dev/package-api.sh "$RUNNER_TEMP/routecast-package"
+          cd "$RUNNER_TEMP/routecast-package"
+          dotnet restore RouteCast.sln
+          dotnet build RouteCast.sln -c Release --no-restore
+          dotnet publish src/RouteCast.Api -c Release --no-build -o "$RUNNER_TEMP/publish"
+          test -f "$RUNNER_TEMP/publish/RouteCast.Domain.dll"
 
       - name: Deploy to Heroku
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP_NAME: sarclog-routecast-api
         run: |
-          git push \
-            "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_APP_NAME}.git" \
-            heroku-deploy:main \
-            --force
+          set -euo pipefail
+          remote="https://git.heroku.com/${HEROKU_APP_NAME}.git"
+          auth=$(printf 'heroku:%s' "$HEROKU_API_KEY" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+          git fetch --no-tags "$remote" refs/heads/main
+          parent=$(git rev-parse FETCH_HEAD)
+          export GIT_INDEX_FILE="$RUNNER_TEMP/package.index"
+          package="$RUNNER_TEMP/routecast-package"
+          git --work-tree="$package" add -f -- global.json RouteCast.sln
+          git --work-tree="$package" add -f -- ':(glob)src/**/*.cs' ':(glob)src/**/*.csproj' ':(glob)src/**/*.props' src/RouteCast.Api/appsettings.json ':!**/obj/**' ':!**/bin/**'
+          commit=$(git commit-tree "$(git write-tree)" -p "$parent" -m "Package $GITHUB_SHA")
+          git push "$remote" "$commit:refs/heads/main"
 
       - name: Verify deployment
         run: |
-          sleep 10
-          curl \
-            --fail \
-            --silent \
-            --show-error \
-            --request POST \
-            "https://sarclog-routecast-api-6a40c8e81d79.herokuapp.com/api/route-analysis/ping"
+          curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors \
+            "https://sarclog-routecast-api-6a40c8e81d79.herokuapp.com/health"

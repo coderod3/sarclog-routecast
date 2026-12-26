@@ -1,0 +1,45 @@
+name: Verify
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet restore src/RouteCast.sln
+      - run: dotnet tool install --global dotnet-ef --version "10.0.*"
+      - run: scripts/dev/check.sh backend
+      - run: scripts/dev/check-migrations.sh
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/RouteCast.Web/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: src/RouteCast.Web
+      - run: scripts/dev/check.sh frontend
+      - run: scripts/dev/check.sh product
