@@ -1,0 +1,275 @@
+export type Point = { latitude: number; longitude: number }
+export type Place = Point & { label: string }
+export type Vehicle = {
+  id: string
+  category: string
+  plate: string
+  capacityKg: number
+  capacityCubicMeters: number
+  heightCm: number
+  widthCm: number
+  lengthCm: number
+  tareKg: number
+  grossKg: number
+  high: boolean
+}
+export type Catalog = {
+  scope?: string
+  ai?: boolean
+  ready: boolean
+  company: string
+  self: string
+  plan: string
+  kind: number
+  dailyHours: number
+  meal: boolean
+  used: number
+  calls: { search: number; routing: number; weather: number }
+  vehicles: Vehicle[]
+  drivers: { id: string; name: string }[]
+  cargo: { id: string; category: number; name: string }[]
+}
+export type Draft = {
+  via?: Place[] | null
+  windowHours?: number
+  origin: Place | null
+  destination: Place | null
+  vehicleId: string
+  cargoId: string
+  driverId: string
+  loadKg: number
+  volumeM3: number | null
+  withStops: boolean
+  target: string
+}
+export type Plan = {
+  id: string
+  version: number
+  draft: Draft
+  target: string
+  departure?: string
+  status: number
+  level: number | null
+  approved: string | null
+  latest: string | null
+  failure?: string
+  alertReason?: string | null
+  stale?: boolean
+  due?: string | null
+  intent?: string | null
+  started?: string | null
+  finished?: string | null
+  shared?: boolean
+  events?: { action: string; at: string; systemActor: boolean; criticalAccepted: boolean }[]
+}
+export type Option = {
+  approvable?: boolean
+  exposure: number[]
+  recoverable?: boolean
+  issue?: string | null
+  retryAfter?: string | null
+  drivingTicks?: number
+  coveredTicks?: number
+  freshTicks?: Record<string, number>
+  coveredMeters?: number
+  missing?: string[]
+  weatherPercent?: number
+  roadPercent?: number
+  alertsPercent?: number
+  meteorologicalPeak?: number | null
+  id: string
+  index: number
+  alternativeId: string
+  departure: string
+  arrival: string
+  shift: string
+  feasible: boolean
+  comparable: boolean
+  recommended: boolean
+  riskIndex: number | null
+  level: number | null
+  beyondHorizon: boolean
+}
+export type Route = {
+  bestShifts?: string[]
+  route?: number
+  geometry: Point[][]
+  options: Option[]
+  blocked: boolean
+  beyondSevenDays: boolean
+  notices: string[]
+  restrictions?: Restriction[] | null
+  meters: number
+  driving: string
+  continuousWarning: boolean
+}
+export type Restriction = { at: Point; startMeters: number; meters: number; limits: string[]; timeDependent: boolean }
+export type Report = {
+  id: string
+  version: number
+  created: string
+  expiresUtc: string
+  advisory: string
+  routes: Route[]
+  progress?: import('./progress').Progress
+  diagnostics?: { pavement: string; budgetExhausted: boolean; unrequestedReferences?: number }
+}
+export type Weather = {
+  validUtc: string
+  retrievedUtc: string
+  provider: string
+  precipitationMmPerHour: number | null
+  windKph: number | null
+  gustKph: number | null
+  visibilityMeters: number | null
+  temperatureCelsius: number | null
+}
+export type Segment = {
+  peakIndex?: number
+  missing?: string[]
+  complete?: boolean
+  explanation?: string
+  ordinal: number
+  points: Point[]
+  meters: number
+  start: string
+  end: string
+  level: number | null
+  driving: string
+  covered: string
+  road: { road: { type: number | null; reason: string }; meteorologicalPeak: number | null }
+  weather: {
+    observation: {
+      forecast: {
+        status: number
+        error: number
+        hour: Weather | null
+        inmetUtc?: string
+        inmetComplete?: boolean
+        notice?: { id?: string; color: number; from: string; until: string }
+      }
+      factors?: {
+        precipitation: { level: number } | null
+        wind: { level: number } | null
+        visibility: { level: number } | null
+        temperature?: { level: number } | null
+        vibrationMinimum: number
+      }
+    }
+  }[]
+}
+export type Detail = {
+  summary?: string
+  itinerary: Segment[]
+  stops: { activity: string | number; segment: number; start: string; end: string }[]
+  sources?: string[]
+  created?: string
+  notices: string[]
+  operation?: {
+    version: number
+    status: number
+    departure: string
+    arrival: string
+    stale: boolean
+    alertReason: string | null
+    started: string | null
+    finished: string | null
+  }
+}
+const server = (import.meta.env.VITE_API_URL ?? '').replace(/(\/api)?\/?$/, '')
+let token = ''
+export const sign = (value: string) => {
+  token = value
+}
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  method = body === undefined ? 'GET' : 'POST',
+  signal?: AbortSignal,
+): Promise<T> {
+  const current = token
+  const res = await fetch(server + '/api/registry/' + path, {
+    method,
+    signal,
+    headers: {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: JSON.stringify(body),
+  })
+  if (res.status === 401 && token && token === current) {
+    sign('')
+    window.dispatchEvent(new Event('expired'))
+  }
+  let data = null
+  if (res.status !== 204) {
+    try {
+      data = JSON.parse(await res.text(), (_, v) =>
+        v && typeof v === 'object' && !Array.isArray(v)
+          ? Object.fromEntries(
+              Object.entries(v).map(([k, x]) => [k.charAt(0).toLowerCase() + k.slice(1), x]),
+            )
+          : v,
+      )
+    } catch {
+      if (res.ok && res.status !== 202) throw new ApiError(502, null, 'O servidor enviou uma resposta inválida.')
+    }
+  }
+  if (!res.ok || res.status === 202) throw new ApiError(res.status, data, explain(res.status, data, path))
+  return data as T
+}
+
+export class ApiError extends Error {
+  status: number
+  data: Record<string, unknown> | null
+  constructor(status: number, data: Record<string, unknown> | null, message: string) {
+    super(message)
+    this.status = status
+    this.data = data
+  }
+}
+
+function explain(status: number, data: Record<string, unknown> | null, path: string) {
+  const known: Record<string, string> = {
+    WeatherBudget:
+      'O limite diário de previsões não cobre esta viagem, que exige previsão em ' +
+      data?.requiredLocations + ' locais. Nenhuma rota do plano foi consumida.',
+    Quota: 'As rotas do seu plano neste mês acabaram.',
+    InvalidPlace: 'Selecione a origem e o destino nas sugestões.',
+    SamePlace: 'Escolha dois locais diferentes.',
+    InvalidDate: 'Escolha uma data nos próximos 365 dias.',
+    NoDriver: 'Cadastre um motorista antes de planejar a viagem.',
+    RoutingFailed: 'O serviço de rotas não respondeu. A viagem ficou salva como rascunho.',
+    AssignmentChanged: 'O cadastro usado nesta viagem mudou. Planeje novamente.',
+    RescheduleRejected: 'Este horário não pode ser programado. Escolha outro.',
+    Deferred: 'A partida está além da previsão disponível. A análise será feita quando houver dados.',
+  }
+  const messages: Record<number, string> = {
+    400: 'Confira os campos informados.',
+    401: path.startsWith('accounts/') ? 'E-mail ou senha incorretos.' : 'Sua sessão expirou.',
+    403: path === 'accounts/login' ? 'Conta inativa. Fale com o gestor da empresa.' : 'Seu perfil não permite esta ação.',
+    404: 'Este registro não está disponível.',
+    409: 'Os dados mudaram ou a ação não é mais permitida. Atualize a página.',
+    429: 'Muitas consultas seguidas. Aguarde um minuto.',
+    503: 'Este serviço ainda não está configurado.',
+  }
+  return known[String(data?.error)] ?? messages[status] ?? 'Falha no servidor. Tente novamente.'
+}
+
+export const displayError = (e: unknown) =>
+  e instanceof ApiError ? e.message
+    : e instanceof TypeError ? 'Sem conexão com o servidor.'
+      : e instanceof Error ? e.message : 'Não foi possível concluir.'
+
+export async function download(path: string, name: string) {
+  const res = await fetch(server + '/api/registry/' + path, { headers: { Authorization: 'Bearer ' + token } })
+  if (!res.ok) throw new ApiError(res.status, null, explain(res.status, null, path))
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(await res.blob())
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+export const analysis = (plan: string, id: string) => 'plans/' + plan + '/analyses/' + id + '/report'
+export const option = (plan: string, id: string) => 'plans/' + plan + '/options/' + id

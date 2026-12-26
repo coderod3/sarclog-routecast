@@ -1,14 +1,8 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import App from "./App";
-import "./index.css";
-import "leaflet/dist/leaflet.css";
-import "flag-icons/css/flag-icons.min.css"; // Importando CSS das bandeiras
-import './i18n'; // Importando configuração do i18n
+import { createRoot } from 'react-dom/client'
+import { App } from './App'
+import './styles/base.css'
+import './styles/shell.css'
+import './styles/screens.css'
+import './styles/analysis.css'
 
-
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+createRoot(document.getElementById('root')!).render(<App />)
