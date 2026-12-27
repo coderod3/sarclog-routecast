@@ -95,6 +95,7 @@ public sealed partial class Planner
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Reserved, false).SetProperty(x => x.State, "Superseded"), ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        if (input == null) await connections.Synchronize(id, ct);
         return input == null ? Results.NoContent() : Results.Ok(new { plan.Version, plan.Approved, plan.Departure });
     }
 

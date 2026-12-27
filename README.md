@@ -1,8 +1,8 @@
 # RouteCast
 
-Apoio à decisão sobre risco climático em rotas rodoviárias de carga. Compara rotas e horários de partida pelo índice de risco, programa a viagem, reavalia a previsão até a saída e acompanha a execução.
+Apoio à decisão sobre risco climático em rotas rodoviárias de carga. Compara rotas e horários de partida pelo índice de risco, programa a viagem, reavalia a previsão até a saída e acompanha a execução. Também conecta empresas com espaço livre no caminhão a empresas com carga no mesmo caminho.
 
-.NET 10, PostgreSQL 16, React e TypeScript. Rotas da HERE, previsão da Visual Crossing com reserva do Open-Meteo, avisos do INMET e pavimento da HERE com reserva do Valhalla (OpenStreetMap).
+.NET 10, PostgreSQL 16 com PostGIS, React e TypeScript. Rotas da HERE, previsão da Visual Crossing com reserva do Open-Meteo, avisos do INMET e pavimento da HERE com reserva do Valhalla (OpenStreetMap).
 
 ## Executar
 
@@ -28,6 +28,7 @@ Variáveis de ambiente usam `__` no lugar de `:`. A API não inicia se faltar um
 | `Registry:BaseUrl` | produção | Endereço usado nos links enviados |
 | `Registry:TermsVersion`, `Registry:PrivacyVersion` | já definidas | Versão dos textos de `src/RouteCast.Web/src/Legal.tsx` registrada no aceite |
 | `Registry:Scheduler` | opcional | `true` liga as rotinas de monitoramento, avisos e limpeza. Desligado por padrão, para o banco poder hibernar |
+| `Registry:ConnectionRadiusKm` | opcional | Distância máxima entre a rota e os pontos de coleta e entrega de uma conexão. O padrão é 20 |
 | `Cors:Origins` | Web em outro domínio | Origens permitidas |
 | `Email:Host`, `:Port`, `:Tls`, `:User`, `:Password`, `:From` | produção | Servidor SMTP de confirmações, convites e alertas. Sem ele, cadastro e convite respondem 503 |
 | `Weather:Concurrency` | opcional | Consultas simultâneas à Visual Crossing. O padrão é 1, limite dos planos Free e Professional |
@@ -43,11 +44,11 @@ Em produção as migrações são aplicadas antes da publicação. `GET /health`
 
 | Projeto | Conteúdo |
 |---|---|
-| `src/RouteCast.Domain` | Regras de risco, jornada, segmentação da rota e planejamento, sem acesso externo |
-| `src/RouteCast.Api` | API, banco e integrações. Um diretório por assunto: contas, frota, carga, análise, viagens e provedores |
+| `src/RouteCast.Domain` | Regras de risco, jornada, segmentação da rota, planejamento e conexões, sem acesso externo |
+| `src/RouteCast.Api` | API, banco e integrações. Um diretório por assunto: contas, frota, carga, análise, viagens, conexões e provedores |
 | `src/RouteCast.Web` | Interface em React |
 | `src/RouteCast.Domain.Tests` | Testes das regras, da API sobre PostgreSQL e dos provedores simulados |
-| `src/RouteCast.Demo` | Empresa e dados de teste, usados só no ambiente local |
+| `src/RouteCast.Demo` | Empresas e dados de teste, usados só no ambiente local |
 
 ## Decisões em relação ao TCC
 
@@ -55,4 +56,5 @@ Em produção as migrações são aplicadas antes da publicação. `GET /health`
 - **Restrição ao veículo:** a rota com restrição informada pela HERE mostra o risco climático e o motivo, mas não pode ser programada.
 - **Mapa-base:** MapTiler, como previsto. Sem a chave, o ambiente local usa o mapa público do OpenStreetMap.
 - **Regras provisórias:** a sensibilidade alta à temperatura só agrava um risco já presente. A serra é medida antes do corte em trechos de 50 km. Programar uma viagem exige via e clima completos.
-- **Próximos módulos:** conexões entre empresas, assinatura e notificações Web Push.
+- **Conexões:** a pontuação de 0 a 100 dá o mesmo peso ao desvio, ao uso do espaço e ao risco. O desvio é estimado em linha reta. Sem previsão completa, a oportunidade não é sugerida.
+- **Próximos módulos:** assinatura e notificações Web Push.

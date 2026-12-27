@@ -52,7 +52,7 @@ public sealed class SmtpMail(EmailSettings mail, AccountSettings accounts, IServ
         var db = scope.ServiceProvider.GetRequiredService<RouteCastDbContext>();
         var email = await db.Users.Where(u => u.Id == item.Recipient).Select(u => u.Email).SingleOrDefaultAsync(ct);
         if (email == null) return Acceptance.Unavailable;
-        return await Send(email, "Aviso de viagem", Describe(item.Message) + "\n\n" + accounts.BaseUri, ct)
+        return await Send(email, item.Link.Contains("/connections/") ? "Conexões entre empresas" : "Aviso de viagem", Describe(item.Message) + "\n\n" + accounts.BaseUri, ct)
             ? Acceptance.Accepted : Acceptance.Unavailable;
     }
 
@@ -64,6 +64,13 @@ public sealed class SmtpMail(EmailSettings mail, AccountSettings accounts, IServ
         "Recovered" => "O risco de uma viagem em alerta voltou ao nível aprovado.",
         "LateStart" => "O motorista ainda não confirmou o início de uma viagem.",
         "Completed" => "Uma viagem foi concluída.",
+        "NewOpportunities" => "Há novas oportunidades de transporte compatíveis com o que sua empresa publicou.",
+        "InterestReceived" => "Outra empresa tem interesse em uma oportunidade. Entre para aceitar ou recusar.",
+        "ConnectionAccepted" => "Sua conexão foi aceita. O contato da outra empresa já está disponível.",
+        "ConnectionDeclined" => "A outra empresa recusou a conexão.",
+        "ConnectionClosed" => "Uma oportunidade em que você tinha interesse não está mais disponível.",
+        "ConnectionChanged" => "O horário de coleta de uma conexão mudou. Confira se ainda atende.",
+        "ConnectionCancelled" => "A viagem de uma conexão foi cancelada. Sua demanda voltou a ficar disponível.",
         _ => message
     };
 

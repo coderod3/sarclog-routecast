@@ -70,10 +70,15 @@ public sealed partial class Planner
         Itinerary[]? geometry = null;
         Notification? notification = null;
         long version;
+        if (claim.PlanId is not { } planId)
+        {
+            await Inform(claim, ct);
+            return;
+        }
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await LockInternal(ct);
-            var plan = await Rows<PlannedRoute>().SingleAsync(p => p.Id == claim.PlanId, ct);
+            var plan = await Rows<PlannedRoute>().SingleAsync(p => p.Id == planId, ct);
             var job = await Rows<Work>().SingleAsync(w => w.Id == claim.Id, ct);
             version = plan.Version;
             if (plan.Approved != job.Approval || plan.Status == PlanStatus.Cancelled)
@@ -111,7 +116,7 @@ public sealed partial class Planner
         db.ChangeTracker.Clear();
         if (claim.Kind == WorkKind.Forecast)
         {
-            var result = await Calculate(claim.PlanId, new(version, claim.Id), null, false, ct);
+            var result = await Calculate(planId, new(version, claim.Id), null, false, ct);
             db.ChangeTracker.Clear();
             await using var reconcile = await db.Database.BeginTransactionAsync(ct);
             await LockInternal(ct);
@@ -139,7 +144,7 @@ public sealed partial class Planner
         { }
         await using var finish = await db.Database.BeginTransactionAsync(ct);
         await LockInternal(ct);
-        var current = await Rows<PlannedRoute>().SingleAsync(p => p.Id == claim.PlanId, ct);
+        var current = await Rows<PlannedRoute>().SingleAsync(p => p.Id == planId, ct);
         var work = await Rows<Work>().SingleAsync(w => w.Id == claim.Id, ct);
         if (current.Approved != claim.Approval || !Scheduled(current) || current.Departure <= Now)
             work.State = WorkState.Cancelled;
@@ -188,6 +193,7 @@ public sealed partial class Planner
         }
         await db.SaveChangesAsync(ct);
         await finish.CommitAsync(ct);
+        await connections.Synchronize(planId, ct);
     }
 
     private static bool SameInstant(DateTimeOffset a, DateTimeOffset b) => (a - b).Duration().Ticks < 10;

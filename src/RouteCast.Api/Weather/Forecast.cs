@@ -69,6 +69,8 @@ public sealed record ForecastResult(ForecastStatus Status, ForecastHour? Hour = 
     public bool InmetComplete { get; init; }
     public InmetNoticeSummary? Notice { get; init; }
     public bool EssentialComplete => Status == ForecastStatus.Fresh && Hour?.EssentialComplete == true;
+    internal WeatherConditions Conditions() => new(Hour?.PrecipitationMmPerHour, Hour?.WindKph, Hour?.VisibilityMeters,
+        Hour?.TemperatureCelsius, Hour?.GustKph, Notice?.Color ?? Hour?.OfficialWarning);
     public bool IsComplete => Status == ForecastStatus.Fresh && Hour?.IsComplete == true;
 }
 

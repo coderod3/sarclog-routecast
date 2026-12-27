@@ -43,8 +43,7 @@ internal static class CandidateEvaluator
             if (weather.Alerts?.Complete ?? (result.Status == ForecastStatus.Fresh && h?.OfficialWarning != null))
                 alerts += sample.DrivingDuration;
 
-            var conditions = new WeatherConditions(h?.PrecipitationMmPerHour, h?.WindKph, h?.VisibilityMeters,
-                h?.TemperatureCelsius, h?.GustKph, result.Notice?.Color ?? h?.OfficialWarning);
+            var conditions = result.Conditions();
             var hazard = SegmentRiskCalculator.MeteorologicalPeak(conditions, input.Cargo);
             if (result.Status == ForecastStatus.Fresh && h?.HasWeather == true && hazard != null) fresh += sample.DrivingDuration;
             if (peak == null || hazard > peak) peak = hazard;

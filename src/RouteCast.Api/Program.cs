@@ -16,6 +16,7 @@ if (builder.Environment.IsDevelopment())
 RequiredSettings.Validate(config, builder.Environment);
 
 builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
 builder.Services.AddDatabaseConfiguration(config);
 builder.Services.AddRouteCastPasswords();
 builder.Services.AddRegistry(config);
@@ -54,6 +55,7 @@ else
     app.UseHsts();
     app.UseHttpsRedirection();
 }
+app.UseResponseCompression();
 app.UseCors();
 app.UseRegistryGuard();
 app.UseAuthentication();

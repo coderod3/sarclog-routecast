@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RouteCast.Api.Accounts;
 using RouteCast.Api.Cargo;
+using RouteCast.Api.Connections;
 using RouteCast.Api.Data.EntityConfigurations;
 using RouteCast.Api.Fleet;
 using RouteCast.Api.Models;
@@ -27,6 +28,7 @@ public class RouteCastDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
         PlanningModel.Configure(modelBuilder);
+        ConnectionModel.Configure(modelBuilder);
         ForecastRecord.Configure(modelBuilder);
         RoadSurface.Configure(modelBuilder);
         modelBuilder.Entity<ApiUsage>().HasKey(x => new { x.Service, x.Day });

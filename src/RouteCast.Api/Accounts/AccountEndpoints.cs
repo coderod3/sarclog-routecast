@@ -13,6 +13,7 @@ using RouteCast.Api.Models;
 using RouteCast.Api.Models.Enums;
 using RouteCast.Api.Fleet;
 using RouteCast.Api.Cargo;
+using RouteCast.Api.Connections;
 
 namespace RouteCast.Api.Accounts;
 
@@ -84,6 +85,7 @@ public static class AccountEndpoints
         services.AddScoped<Tenant>();
         services.AddScoped<UserManagement>();
         services.AddPlanning(config);
+        services.AddConnections(config);
         services.AddEmail(config);
         services.AddRateLimiter(options =>
         {
@@ -190,6 +192,7 @@ public static class AccountEndpoints
         group.MapTrips(managers);
         managers.MapUsers();
         managers.MapPlanning();
+        managers.MapConnections();
         managers.MapFleet();
         managers.MapCargo();
     }

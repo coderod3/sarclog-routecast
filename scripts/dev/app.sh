@@ -7,7 +7,7 @@ if [[ ${1:-} == --login ]]; then
     file="$PWD/.routecast-local/manager"
     [[ -t 1 && -O "$file" && -f "$file" && ! -L "$file" && $(stat -c %a "$file") == 600 ]] ||
         { echo "Use um terminal local com credencial de gestor já criada." >&2; exit 1; }
-    printf 'Login: gestor@routecast.invalid\nSenha: %s\n' "$(cat "$file")"
+    printf 'Login: gestor@routecast.invalid\nSegunda empresa: coop@routecast.invalid\nSenha das duas: %s\n' "$(cat "$file")"
     exit 0
 fi
 
@@ -67,7 +67,7 @@ for attempt in {1..90}; do
     if curl -sf --noproxy '*' "${url%/app}/health" >/dev/null; then
         printf '\nRouteCast pronto • %s\n' "$url"
         if [[ -t 1 ]]; then
-            printf 'Gestor   gestor@routecast.invalid   %s\nMotorista   ana@routecast.invalid   %s\n' "$Demo__Manager" "$Demo__Driver"
+            printf 'Gestor   gestor@routecast.invalid   %s\nSegunda empresa   coop@routecast.invalid   mesma senha do gestor\nMotorista   ana@routecast.invalid   %s\n' "$Demo__Manager" "$Demo__Driver"
         fi
         echo 'Ctrl+C encerra o servidor e preserva os dados locais.'
         wait "$api"

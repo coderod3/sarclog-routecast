@@ -47,6 +47,7 @@ public static class Scheduler
         jobs.RemoveIfExists("routecast-dispatch");
         jobs.AddOrUpdate<Dispatcher>("routecast-delivery", Deliveries, x => x.Tick(WorkLane.Delivery, CancellationToken.None), Cron.Minutely);
         jobs.AddOrUpdate<Dispatcher>("routecast-monitor", Analyses, x => x.Tick(WorkLane.Analysis, CancellationToken.None), Cron.Minutely);
+        jobs.AddOrUpdate<Connections.ConnectionReview>("routecast-connections", Analyses, x => x.Run(CancellationToken.None), Cron.Hourly);
         jobs.AddOrUpdate<Maintenance>("routecast-maintenance", Analyses, x => x.Run(CancellationToken.None), Cron.Daily(6));
     }
 }
@@ -73,9 +74,13 @@ public enum WorkLane { Delivery, Analysis }
 public sealed class Dispatcher(IServiceScopeFactory scopes, TimeProvider clock)
 {
     [AutomaticRetry(Attempts = 0)]
-    public async Task Tick(WorkLane lane, CancellationToken ct)
+    public Task Tick(WorkLane lane, CancellationToken ct) => Run(lane == WorkLane.Delivery
+        ? [(int)WorkKind.Delivery, (int)WorkKind.Late] : [(int)WorkKind.Monitor, (int)WorkKind.Forecast], null, ct);
+
+    internal Task Deliver(Guid id, CancellationToken ct) => Run([(int)WorkKind.Delivery], id, ct);
+
+    private async Task Run(int[] kinds, Guid? only, CancellationToken ct)
     {
-        int[] kinds = lane == WorkLane.Delivery ? [(int)WorkKind.Delivery, (int)WorkKind.Late] : [(int)WorkKind.Monitor, (int)WorkKind.Forecast];
         for (int i = 0; i < 100; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -87,6 +92,7 @@ public sealed class Dispatcher(IServiceScopeFactory scopes, TimeProvider clock)
             {
                 item = await db.Set<Work>().FromSqlInterpolated($"""
                     SELECT * FROM "Work" WHERE "State" IN (0,1) AND "Ready" <= {now} AND "Kind" = ANY({kinds})
+                      AND ({only}::uuid IS NULL OR "Id" = {only})
                     ORDER BY "Ready", "Kind", "Id" LIMIT 1 FOR UPDATE SKIP LOCKED
                     """).FirstOrDefaultAsync(ct);
                 if (item == null) return;

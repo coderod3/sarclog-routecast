@@ -173,6 +173,7 @@ public sealed partial class Planner
         }
         await archive.SaveAsync(ct);
         await tx.CommitAsync(ct);
+        if (move != null) await connections.Synchronize(id, ct);
         return Results.Ok(new { analysisId = analysis.Id, plan.Version });
     }
 

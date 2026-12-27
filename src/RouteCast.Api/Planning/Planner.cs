@@ -34,7 +34,7 @@ public record Calculation(long Version, Guid Key);
 public record Reschedule(long Version, Guid Key, DateTimeOffset Target, bool Available, bool Rested, bool AcceptCritical = false);
 
 public sealed partial class Planner(RouteCastDbContext db, Tenant tenant, IAnalysisEngine engine, AnalysisArchive archive,
-    TimeProvider clock, TimeZoneInfo zone, OperationSettings settings, INotificationTransport transport)
+    TimeProvider clock, TimeZoneInfo zone, OperationSettings settings, INotificationTransport transport, Connections.ConnectionService connections)
 {
     private DateTimeOffset Now => clock.GetUtcNow();
     private Guid CompanyId => tenant.Id;

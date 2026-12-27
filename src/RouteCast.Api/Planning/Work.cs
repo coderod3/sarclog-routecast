@@ -8,7 +8,8 @@ public enum WorkState { Pending, Running, Done, Cancelled, Failed, Uncertain }
 
 public class Work : TenantRecord
 {
-    public Guid PlanId { get; set; }
+    public Guid? PlanId { get; set; }
+    public Guid? OpportunityId { get; set; }
     public Guid? Approval { get; set; }
     public long Revision { get; set; }
     public WorkKind Kind { get; set; }

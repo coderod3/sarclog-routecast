@@ -193,6 +193,7 @@ public sealed partial class Planner
         plan.Version++;
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        await connections.Synchronize(id, ct);
         return Results.Ok(new
         {
             plan.Started,

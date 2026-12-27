@@ -9,6 +9,7 @@ public sealed class Company
     public required string Name { get; set; }
     public required string Document { get; set; }
     public AccountKind Kind { get; set; }
+    public string? Phone { get; set; }
     public string Plan { get; set; } = "Free";
     public int DailyHours { get; set; } = 10;
     public bool Meal { get; set; }

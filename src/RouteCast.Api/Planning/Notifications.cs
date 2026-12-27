@@ -86,6 +86,29 @@ public sealed partial class Planner
             job.Segment == null ? $"/api/registry/plans/{plan.Id}" : $"/api/registry/trips/{plan.Id}", job.Forecast);
     }
 
+    private async Task Inform(Work claim, CancellationToken ct)
+    {
+        Notification? notification = null;
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            await LockInternal(ct);
+            var job = await Rows<Work>().SingleAsync(w => w.Id == claim.Id, ct);
+            var member = await db.Memberships.SingleOrDefaultAsync(m => m.CompanyId == CompanyId && m.UserId == job.Recipient &&
+                m.Active && m.Confirmed && m.User.Role == UserRole.Manager, ct);
+            if (member == null) job.State = WorkState.Cancelled;
+            else
+            {
+                job.Attempted = Now;
+                notification = new(job.Id, member.UserId, member.PushSubscription, job.Message!,
+                    $"/api/registry/connections/{job.OpportunityId}", null);
+            }
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        db.ChangeTracker.Clear();
+        if (notification != null) await Deliver(claim, notification, ct);
+    }
+
     private async Task Deliver(Work claim, Notification notification, CancellationToken ct)
     {
         var result = notification.Subscription == null ? Acceptance.Unavailable : await transport.Push(notification, ct);
@@ -131,15 +154,29 @@ public sealed partial class Planner
 
     internal async Task<IResult> Inbox(CancellationToken ct)
     {
-        var rows = await InboxRows().Join(Rows<PlannedRoute>(), w => w.PlanId, p => p.Id, (Item, Plan) => new { Item, Plan.Draft })
-            .OrderByDescending(x => x.Item.Due).Take(100).ToListAsync(ct);
+        var rows = await (from w in InboxRows()
+                          join p in Rows<PlannedRoute>() on w.PlanId equals (Guid?)p.Id into plans
+                          from p in plans.DefaultIfEmpty()
+                          join o in db.Set<Connections.Opportunity>() on w.OpportunityId equals (Guid?)o.Id into opportunities
+                          from o in opportunities.DefaultIfEmpty()
+                          join d in db.Set<Connections.TransportDemand>() on o.DemandId equals d.Id into demands
+                          from d in demands.DefaultIfEmpty()
+                          orderby w.Due descending
+                          select new
+                          {
+                              Item = w,
+                              Draft = p == null ? null : p.Draft,
+                              From = d == null ? null : d.OriginLabel,
+                              To = d == null ? null : d.DestinationLabel
+                          }).Take(100).ToListAsync(ct);
         return Results.Ok(rows.Select(x =>
         {
-            var (w, draft) = (x.Item, Read<Draft>(x.Draft));
+            var (w, draft) = (x.Item, x.Draft == null ? null : Read<Draft>(x.Draft));
             return new
             {
                 w.Id,
                 w.PlanId,
+                w.OpportunityId,
                 w.Message,
                 w.Due,
                 w.Attempted,
@@ -151,8 +188,8 @@ public sealed partial class Planner
                 w.Forecast,
                 w.Error,
                 delay = w.Accepted - w.Due,
-                from = draft.Origin.Label,
-                to = draft.Destination.Label
+                from = draft?.Origin.Label ?? Connections.ConnectionService.Locality(x.From!),
+                to = draft?.Destination.Label ?? Connections.ConnectionService.Locality(x.To!)
             };
         }));
     }

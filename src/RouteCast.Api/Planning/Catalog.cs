@@ -22,6 +22,9 @@ public record Dimensions(int WidthCm, int LengthCm, int HeightCm, int TareKg, in
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public record JourneyRules([property: JsonRequired] int DailyHours, [property: JsonRequired] bool Meal);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record ContactForm(string? Phone);
+
 public sealed partial class Planner
 {
     internal async Task<IResult> Catalog(IApiQuota quota, IConfiguration config, CancellationToken ct)
@@ -37,6 +40,7 @@ public sealed partial class Planner
         {
             scope = $"{CompanyId:N}.{tenant.UserId:N}",
             company = company.Name,
+            company.Phone,
             self,
             company.Plan,
             company.Kind,
@@ -59,6 +63,8 @@ public sealed partial class Planner
                     x.Id,
                     x.Plate,
                     x.Type.Category,
+                    x.Refrigerated,
+                    x.Type.Body,
                     x.Type.HeightCm,
                     x.CapacityKg,
                     x.CapacityCubicMeters,
@@ -85,6 +91,14 @@ public sealed partial class Planner
         company.Meal = input.Meal;
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
+    internal async Task<IResult> Contact(ContactForm input, CancellationToken ct)
+    {
+        var phone = System.Text.RegularExpressions.Regex.Replace(input.Phone ?? "", @"[\s().-]", "");
+        if (phone != "" && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"\A\+?[0-9]{8,15}\z")) return Results.BadRequest();
+        await db.Companies.Where(x => x.Id == CompanyId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Phone, phone == "" ? null : phone), ct);
         return Results.NoContent();
     }
 
