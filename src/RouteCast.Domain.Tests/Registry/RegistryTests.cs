@@ -15,6 +15,7 @@ using Npgsql;
 using RouteCast.Api.Accounts;
 using RouteCast.Api.Providers;
 using RouteCast.Api.Data;
+using RouteCast.Api.Data.Config;
 using RouteCast.Api.Models;
 using RouteCast.Api.Models.Enums;
 using RouteCast.Domain.Registry;
@@ -83,7 +84,7 @@ public partial class RegistryTests(ITestOutputHelper log)
         builder.Configuration["ConnectionStrings:DefaultConnection"] = connection;
         foreach (var (key, value) in settings) builder.Configuration[key] = value;
         builder.Services.AddMemoryCache();
-        builder.Services.AddDbContext<RouteCastDbContext>(o => o.UseNpgsql(connection));
+        builder.Services.AddDbContext<RouteCastDbContext>(o => o.UseRouteCast(connection));
         builder.Services.AddRouteCastPasswords();
         builder.Services.AddRegistry(builder.Configuration);
         builder.Services.AddProviders(builder.Configuration);

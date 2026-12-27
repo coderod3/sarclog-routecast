@@ -14,7 +14,7 @@ public sealed class BrowserProviders : IHostingStartup
         var world = new ProviderSimulator(TimeProvider.System)
         {
             HereMap = HttpStatusCode.TooManyRequests,
-            Rain = 30,
+            Rain = scenario == "connections" ? 0 : 30,
             Warning = scenario == "full",
             Outage = TimeSpan.FromSeconds(scenario == "gaps" ? 18 : 0),
             Changing = scenario == "gaps"

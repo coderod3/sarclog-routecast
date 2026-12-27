@@ -24,7 +24,7 @@ using Xunit.Abstractions;
 
 namespace RouteCast.Domain.Tests.Product;
 
-public class CycleTests(ITestOutputHelper log)
+public partial class CycleTests(ITestOutputHelper log)
 {
     private sealed class ScaleFact : FactAttribute
     {
@@ -64,7 +64,7 @@ public class CycleTests(ITestOutputHelper log)
                 Host = Environment.GetEnvironmentVariable("ROUTECAST_TEST_SOCKET"),
                 Database = "routecast_test",
                 Username = Environment.UserName,
-                SearchPath = schema,
+                SearchPath = schema + ",public",
                 MaxPoolSize = 20
             };
             var builder = RegistryTests.TestHost(cs.ConnectionString, [("HereMaps:ApiKey", "fixture"),

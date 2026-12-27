@@ -20,6 +20,7 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using RouteCast.Api.Accounts;
 using RouteCast.Api.Data;
+using RouteCast.Api.Data.Config;
 using RouteCast.Api.Models;
 using RouteCast.Api.Models.Enums;
 using RouteCast.Domain.Registry;
@@ -74,7 +75,7 @@ public partial class RegistryTests
             Database = "routecast_test",
             Username = Environment.UserName,
             Pooling = false,
-            SearchPath = "planning_test"
+            SearchPath = "planning_test,public"
         };
         var builder = TestHost(cs.ConnectionString);
         var mail = new Mailbox();
@@ -339,7 +340,7 @@ public partial class RegistryTests
         Assert.Equal(before.GetProperty("digest").GetString(), reloaded.GetProperty("digest").GetString());
         await host.StopAsync();
         await using var restarted = new RouteCastDbContext(new DbContextOptionsBuilder<RouteCastDbContext>()
-            .UseNpgsql(cs.ConnectionString).Options);
+            .UseRouteCast(cs.ConnectionString).Options);
         Assert.Equal(PlanStatus.Cancelled, (await restarted.Set<PlannedRoute>().SingleAsync(p => p.Approved == next)).Status);
         Assert.Equal(51, await restarted.Set<MonthlyUsage>().CountAsync());
         var wrongTenant = await restarted.Memberships.Where(m => m.CompanyId != company.CompanyId)

@@ -17,6 +17,7 @@ start_test_database() {
     pg_ctl -D "$db_dir/db" -l "$db_dir/server.log" -w start \
         -o "-k $db_dir -c listen_addresses='' -c fsync=off -c log_min_error_statement=panic -c log_error_verbosity=terse" >/dev/null
     createdb -h "$db_dir" routecast_test
+    psql -X -q -h "$db_dir" -d routecast_test -c 'CREATE EXTENSION postgis'
     export ConnectionStrings__DefaultConnection="Host=$db_dir;Database=routecast_test;Username=$(id -un)"
     export Jwt__Key="$(openssl rand -base64 48)"
 }

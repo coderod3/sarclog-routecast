@@ -98,7 +98,7 @@ public partial class RegistryTests
             Database = "routecast_test",
             Username = Environment.UserName,
             Pooling = false,
-            SearchPath = "operations_test"
+            SearchPath = "operations_test,public"
         };
         var builder = TestHost(cs.ConnectionString);
         var mail = new Mailbox();

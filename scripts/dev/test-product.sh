@@ -3,9 +3,9 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source scripts/dev/env.sh
 scenarios=("${@:-all}")
-[[ ${scenarios[0]} == all ]] && scenarios=(full gaps budget)
+[[ ${scenarios[0]} == all ]] && scenarios=(full gaps budget connections)
 for scenario in "${scenarios[@]}"; do
-    [[ $scenario =~ ^(full|gaps|budget)$ ]] || { echo 'Uso: scripts/dev/test-product.sh [full|gaps|budget]' >&2; exit 2; }
+    [[ $scenario =~ ^(full|gaps|budget|connections)$ ]] || { echo 'Uso: scripts/dev/test-product.sh [full|gaps|budget|connections]' >&2; exit 2; }
 done
 (cd src/RouteCast.Web && npm run build:app >/dev/null)
 dotnet build src/RouteCast.sln -c Release --nologo -v q

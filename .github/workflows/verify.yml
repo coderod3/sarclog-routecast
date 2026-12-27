@@ -21,6 +21,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-16-postgis-3
       - run: dotnet restore src/RouteCast.sln
       - run: dotnet tool install --global dotnet-ef --version "10.0.*"
       - run: scripts/dev/check.sh backend
@@ -39,6 +40,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: src/RouteCast.Web/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-16-postgis-3
       - run: npm ci --ignore-scripts
         working-directory: src/RouteCast.Web
       - run: scripts/dev/check.sh frontend

@@ -9,6 +9,7 @@ using Npgsql;
 using RouteCast.Api.Accounts;
 using RouteCast.Api.Cargo;
 using RouteCast.Api.Data;
+using RouteCast.Api.Data.Config;
 using RouteCast.Api.Fleet;
 using RouteCast.Api.Models;
 using RouteCast.Api.Models.Enums;
@@ -31,7 +32,7 @@ public partial class RegistryTests
             Host = socket,
             Database = "routecast_test",
             Username = Environment.UserName,
-            SearchPath = "scheduler_test",
+            SearchPath = "scheduler_test,public",
             Pooling = false
         };
         var sink = new Transport();
@@ -45,7 +46,7 @@ public partial class RegistryTests
             return builder.Build();
         }
         await using var db = new RouteCastDbContext(new DbContextOptionsBuilder<RouteCastDbContext>()
-            .UseNpgsql(cs.ConnectionString).Options);
+            .UseRouteCast(cs.ConnectionString).Options);
         await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA scheduler_test");
         await db.Database.MigrateAsync();
         var co = new Company { Name = "Fixture", Document = "fixture" };
