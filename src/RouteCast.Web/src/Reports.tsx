@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Download, Printer } from 'lucide-react'
 import { api, displayError, download } from './api'
-import type { Draft } from './api'
+import type { Draft, Match } from './api'
 import { useApp, useLoad } from './context'
-import { city, digits, duration, inputTime, milliseconds, moment, rawTime } from './format'
+import { categories, city, detour, digits, duration, inputTime, milliseconds, moment, rawTime } from './format'
 import { Empty, Failure, Field, Level, Loading, PageHead } from './ui'
 
 type Done = {
@@ -22,12 +22,13 @@ export function Reports() {
   const query = valid ? 'from=' + encodeURIComponent(rawTime(from + 'T00:00')) + '&until=' + encodeURIComponent(end) : ''
   const { data, error, reload } = useLoad(
     () => (valid ? api<Done[]>('history?' + query + '&page=' + page) : Promise.resolve([])), 'history-' + query + page)
+  const connections = useLoad(() => (valid ? api<Match[]>('connections/history?' + query) : Promise.resolve([])), 'connections-' + query).data ?? []
   const delay = (x: Done) => (Date.parse(x.finished) - Date.parse(x.arrival)) / 60000
   const late = data?.filter((x) => delay(x) > 15).length ?? 0
   return (
     <>
       <PageHead title="Relatórios" sub={<span className="print-only">{session.company}, {from} a {until}</span>}>
-        <button disabled={!data?.length} onClick={() => window.print()}><Printer /> Imprimir ou PDF</button>
+        <button disabled={!data?.length && !connections.length} onClick={() => window.print()}><Printer /> Imprimir ou PDF</button>
         <button
           disabled={!data?.length}
           onClick={() => download('history?csv=true&' + query, 'routecast-' + from + '-' + until + '.csv').catch((e) => notify(displayError(e)))}
@@ -73,6 +74,34 @@ export function Reports() {
             {data.length === 25 && <button onClick={() => setPage(page + 1)}>Mais antigas</button>}
           </div>
         </>
+      )}
+      {connections.length > 0 && (
+        <section className="report-connections">
+          <header>
+            <h2>Conexões fechadas no período</h2>
+            <button onClick={() => download('connections/history?csv=true&' + query, 'conexoes-' + from + '-' + until + '.csv').catch((e) => notify(displayError(e)))}>
+              <Download /> CSV das conexões
+            </button>
+          </header>
+          <div className="scroll">
+            <table className="data">
+              <thead><tr>{['Trajeto', 'Empresa', 'Papel', 'Coleta', 'Carga', 'Desvio', 'Risco'].map((x) => <th key={x}>{x}</th>)}</tr></thead>
+              <tbody>
+                {connections.map((x) => (
+                  <tr key={x.id}>
+                    <td><a href={'#/conexoes/' + x.id}>{city(x.from)} → {city(x.to)}</a></td>
+                    <td>{x.company}</td>
+                    <td>{x.supplier ? 'Ofereceu o espaço' : 'Pediu o transporte'}</td>
+                    <td>{moment(x.pickupAt)}</td>
+                    <td>{categories[x.category]}<small>{digits(x.kg)} kg</small></td>
+                    <td>{detour(x.detourKm)}</td>
+                    <td><Level level={x.level} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </>
   )

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Bell, Boxes, Building2, ChartNoAxesColumn, House, LogOut, Menu, Plus, Route, Truck, Users, X } from 'lucide-react'
+import { Bell, Boxes, Building2, ChartNoAxesColumn, Handshake, House, LogOut, Menu, Plus, Route, Truck, Users, X } from 'lucide-react'
 import { useApp } from './context'
 import { Logo } from './ui'
 
-const work = [['', 'Painel', House], ['viagens', 'Viagens', Route], ['avisos', 'Avisos', Bell], ['relatorios', 'Relatórios', ChartNoAxesColumn]] as const
+const work = [['', 'Painel', House], ['viagens', 'Viagens', Route], ['conexoes', 'Conexões', Handshake], ['avisos', 'Avisos', Bell], ['relatorios', 'Relatórios', ChartNoAxesColumn]] as const
 const registry = [['veiculos', 'Veículos', Truck], ['cargas', 'Cargas', Boxes], ['equipe', 'Equipe', Users], ['empresa', 'Empresa e plano', Building2]] as const
 const driver = [['', 'Meus roteiros', Route], ['avisos', 'Avisos', Bell]] as const
 type Item = (typeof work | typeof registry | typeof driver)[number]

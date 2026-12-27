@@ -1,6 +1,8 @@
 import { ArrowRight } from 'lucide-react'
 import { api } from './api'
 import type { Plan } from './api'
+import { useBoard } from './board'
+import { MatchList } from './Connections'
 import { useApp, useLoad } from './context'
 import { city, day, levelName, message, moment, overdue, plans, sameDay, states, time } from './format'
 import { Empty, Failure, LevelMark, Loading, PageHead } from './ui'
@@ -12,6 +14,7 @@ export function Home() {
       api<Plan[]>('product/recent?status=2&status=3&status=4'),
       api<Plan[]>('product/recent?status=0&status=1'),
     ]), 'home')
+  const connections = useBoard().data?.opportunities.filter((x) => x.status === 0 || x.status === 1 && !x.interested) ?? []
   if (!data) return error ? <Failure error={error} retry={reload} /> : <Loading />
   const active = [...data[0]].sort((a, b) => Date.parse(a.departure!) - Date.parse(b.departure!))
   const alerts = active.filter((p) => p.status === 3)
@@ -68,6 +71,12 @@ export function Home() {
           <p className="board-empty">Nenhuma partida programada. Analise uma viagem e escolha o melhor horário.</p>
         )}
       </section>
+      {connections.length > 0 && (
+        <section className="home-connections">
+          <header><h2>Novas oportunidades</h2><a href="#/conexoes">Ver todas</a></header>
+          <MatchList items={connections.slice(0, 3)} />
+        </section>
+      )}
       <div className="home-foot">
         <section>
           <h2>Falta decidir</h2>

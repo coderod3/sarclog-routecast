@@ -45,6 +45,8 @@ export const levelName = (n?: number | null) => levels[n ?? -1] ?? 'Sem dados'
 export const roads = ['Pista dupla', 'Pista simples', 'Serra', 'Não pavimentada']
 export const categories = ['Refrigerados', 'Animais vivos', 'Grãos', 'Frágeis', 'Carga geral']
 export const bodies = ['Fechada', 'Aberta', 'Enlonada']
+export const detour = (x: number) => (x < 1 ? 'menos de 1 km' : 'cerca de ' + digits(x, 0) + ' km')
+export const offerKinds = ['Espaço livre na viagem', 'Volta vazia', 'Oferta avulsa']
 export const states = ['Rascunho', 'Analisada', 'Programada', 'Em alerta', 'Em andamento', 'Concluída', 'Cancelada']
 export const notices = ['', 'amarelo', 'laranja', 'vermelho']
 export const plans: Record<string, { name: string; routes: number }> = {
@@ -62,6 +64,13 @@ const messages: Record<string, string> = {
   Recovered: 'O risco voltou ao nível aprovado.',
   LateStart: 'O motorista ainda não confirmou o início da viagem.',
   Completed: 'Viagem concluída.',
+  NewOpportunities: 'Há novas oportunidades de transporte.',
+  InterestReceived: 'Uma empresa tem interesse. Aceite ou recuse.',
+  ConnectionAccepted: 'Conexão aceita. O contato já está disponível.',
+  ConnectionDeclined: 'A outra empresa recusou a conexão.',
+  ConnectionClosed: 'Uma oportunidade em que você tinha interesse não está mais disponível.',
+  ConnectionChanged: 'O horário de coleta de uma conexão mudou.',
+  ConnectionCancelled: 'A viagem de uma conexão foi cancelada. Sua demanda voltou a ficar disponível.',
 }
 export const message = (code?: string | null) => messages[code ?? ''] ?? code ?? ''
 export const events: Record<string, string> = {

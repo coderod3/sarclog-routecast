@@ -345,6 +345,10 @@ export function Company() {
     notify(text)
     void reload()
   })
+  const contact = useSave((text) => {
+    notify(text)
+    void reload()
+  })
   const plan = plans[c.plan]
   const calls = c.calls as typeof c.calls & { weatherLimit: number; resetUtc: string }
   return (
@@ -367,6 +371,23 @@ export function Company() {
             <div className="checks"><label><input type="checkbox" name="meal" defaultChecked={c.meal} /> Incluir 1 hora de refeição para motorista empregado</label></div>
             {error && <Alert>{error}</Alert>}
             <button className="primary" disabled={busy}>Salvar regras</button>
+          </form>
+        </section>
+        <section>
+          <h2>Contato para conexões</h2>
+          <p>Só aparece para outra empresa depois que uma conexão é aceita.</p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const phone = new FormData(e.currentTarget).get('phone')
+              void contact.run(() => api('product/contact', { phone }, 'PUT'), 'Contato salvo')
+            }}
+          >
+            <Field label="Telefone da empresa (opcional)">
+              <input type="tel" name="phone" autoComplete="tel" maxLength={20} pattern="[+]?[0-9 .()\-]{8,20}" title="Informe DDD e número" defaultValue={c.phone ?? ''} />
+            </Field>
+            {contact.error && <Alert>{contact.error}</Alert>}
+            <button className="primary" disabled={contact.busy}>Salvar contato</button>
           </form>
         </section>
         <section>

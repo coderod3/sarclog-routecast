@@ -5,6 +5,9 @@ import type { Option, Plan, Report, Route } from './api'
 import { Analysis } from './Analysis'
 import { go, useApp, useLoad } from './context'
 import { city, digits, events, index, inputTime, levelName, message, moment, rawTime, stretch, time } from './format'
+import { OfferChoices, TripOffers } from './TripOffers'
+import { publish, spaces } from './board'
+import type { Space } from './board'
 import { Alert, Dialog, Empty, Failure, Field, Loading, Status } from './ui'
 
 export function Trip({ id }: { id: string }) {
@@ -43,14 +46,14 @@ function TripPage({ plan, report, reload, refresh }: {
   const analyzed = plan.status === 1
   const fresh = !!report && Date.parse(report.expiresUtc) > Date.now()
 
-  async function act(path: string, body: unknown, done: string) {
+  async function act(path: string, body: unknown, done: string, offers: Space[] = []) {
     wait(true)
     fail('')
     try {
       await api('plans/' + plan.id + '/' + path, body)
       open(null)
       approve(null)
-      notify(done)
+      await publish(plan.id, offers).then(() => notify(done), (e) => notify(done + ', mas a oferta não foi publicada: ' + displayError(e)))
       reload()
     } catch (e) {
       fail(displayError(e))
@@ -147,6 +150,7 @@ function TripPage({ plan, report, reload, refresh }: {
           {plan.status < 2 && <button className="primary" onClick={() => go('planejar/' + plan.id)}>Continuar</button>}
         </Empty>
       )}
+      {scheduled && <TripOffers plan={plan} vehicle={vehicle} />}
       {!!plan.events?.length && (
         <section className="log">
           <h2>Histórico da viagem</h2>
@@ -164,7 +168,7 @@ function TripPage({ plan, report, reload, refresh }: {
             onSubmit={(e) => {
               e.preventDefault()
               void act('approve', { version: plan.version, optionId: approving.id, available: true, rested: true,
-                acceptCritical: approving.level === 3 }, 'Viagem programada')
+                acceptCritical: approving.level === 3 }, 'Viagem programada', spaces(new FormData(e.currentTarget)))
             }}
           >
             <p>
@@ -173,6 +177,7 @@ function TripPage({ plan, report, reload, refresh }: {
             </p>
             <p>A previsão será conferida até a saída e você recebe um aviso se o risco subir.</p>
             <Checks driver={driver?.name} critical={approving.level === 3} />
+            {vehicle && <OfferChoices plan={plan} vehicle={vehicle} />}
             {error && <Alert>{error}</Alert>}
             <button className="primary" disabled={busy}>Programar para {time(approving.departure)}</button>
           </form>

@@ -4,7 +4,7 @@ import { useApp, useLoad } from './context'
 import { city, message, moment } from './format'
 import { Empty, Failure, LevelMark, Loading, PageHead } from './ui'
 
-type Item = { id: string; planId: string; message: string; due: string; readAt: string | null; segment: number | null; from: string; to: string }
+type Item = { id: string; planId: string | null; opportunityId: string | null; message: string; due: string; readAt: string | null; segment: number | null; from: string; to: string }
 
 export function Inbox({ trip }: { trip: string }) {
   const { refreshUnread, notify } = useApp()
@@ -20,14 +20,14 @@ export function Inbox({ trip }: { trip: string }) {
       </PageHead>
       <Failure error={error} retry={reload} />
       {!data ? !error && <Loading /> : !data.length ? (
-        <Empty title="Nenhum aviso"><p>Mudanças de risco nas viagens aparecem aqui.</p></Empty>
+        <Empty title="Nenhum aviso"><p>Mudanças de risco nas viagens e novidades das conexões aparecem aqui.</p></Empty>
       ) : (
         <ul className="inbox">
           {data.map((x) => {
-            const calm = ['Recovered', 'Completed'].includes(x.message)
+            const calm = ['Recovered', 'Completed', 'NewOpportunities', 'InterestReceived', 'ConnectionAccepted'].includes(x.message)
             return (
               <li key={x.id} data-unread={!x.readAt}>
-                <a href={'#/' + trip + '/' + x.planId} onClick={() => void read(x)}>
+                <a href={x.opportunityId ? '#/conexoes/' + x.opportunityId : '#/' + trip + '/' + x.planId} onClick={() => void read(x)}>
                   <LevelMark level={calm ? 0 : /crítico/i.test(x.message) ? 3 : 2} size={24} />
                   <span><strong>{message(x.message)}</strong><small>{city(x.from)} → {city(x.to)}{x.segment != null && ', trecho ' + (x.segment + 1)}, {moment(x.due)}</small></span>
                 </a>

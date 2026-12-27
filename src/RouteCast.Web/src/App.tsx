@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Access } from './Access'
 import { api, sign } from './api'
 import type { Catalog } from './api'
+import { Connections } from './Connections'
 import { AppContext, useRoute } from './context'
 import type { Session } from './context'
 import { DriverTrip, DriverTrips } from './Driver'
@@ -28,7 +29,7 @@ function stored(): Session | null {
 }
 const titles: Record<string, string> = {
   planejar: 'Nova viagem', viagem: 'Viagem', viagens: 'Viagens', avisos: 'Avisos', relatorios: 'Relatórios', veiculos: 'Veículos',
-  cargas: 'Cargas', equipe: 'Equipe', empresa: 'Empresa', roteiro: 'Roteiro', termos: 'Termos de uso', privacidade: 'Política de privacidade',
+  cargas: 'Cargas', conexoes: 'Conexões', equipe: 'Equipe', empresa: 'Empresa', roteiro: 'Roteiro', termos: 'Termos de uso', privacidade: 'Política de privacidade',
 }
 
 export function App() {
@@ -38,7 +39,7 @@ export function App() {
   const [unread, setUnread] = useState(0)
   const [notice, setNotice] = useState('')
   const [toast, setToast] = useState('')
-  const [page = '', id] = useRoute()
+  const [page = '', id, target] = useRoute()
   const manager = session?.role === 'Manager'
   const legal = page === 'termos' || page === 'privacidade' ? page : null
 
@@ -113,7 +114,7 @@ export function App() {
   const screens: Record<string, () => React.ReactNode> = manager
     ? {
         '': () => <Home />, planejar: () => <Planner id={id} />, viagem: () => (id ? <Trip key={id} id={id} /> : missing),
-        viagens: () => <Trips />, avisos: () => <Inbox trip="viagem" />, relatorios: () => <Reports />, veiculos: () => <Vehicles />,
+        viagens: () => <Trips />, conexoes: () => <Connections id={id} target={target} />, avisos: () => <Inbox trip="viagem" />, relatorios: () => <Reports />, veiculos: () => <Vehicles />,
         cargas: () => <CargoTypes />, equipe: () => <Team />, empresa: () => <Company />,
       }
     : { '': () => <DriverTrips />, roteiro: () => (id ? <DriverTrip key={id} id={id} /> : missing), avisos: () => <Inbox trip="roteiro" /> }
@@ -121,7 +122,7 @@ export function App() {
     <AppContext value={state}>
       <Shell route={page}>
         {manager && !catalog ? (error ? <Failure error={error} retry={reload} /> : <Loading />)
-          : <Boundary key={page + '/' + id}>{(screens[page] ?? (() => missing))()}</Boundary>}
+          : <Boundary key={page + '/' + (page === 'conexoes' ? '' : id)}>{(screens[page] ?? (() => missing))()}</Boundary>}
       </Shell>
       <div className="toast" role="status" data-on={!!toast}>{toast}</div>
     </AppContext>

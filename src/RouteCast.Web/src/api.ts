@@ -12,12 +12,15 @@ export type Vehicle = {
   tareKg: number
   grossKg: number
   high: boolean
+  refrigerated: boolean
+  body: number
 }
 export type Catalog = {
   scope?: string
   ai?: boolean
   ready: boolean
   company: string
+  phone: string | null
   self: string
   plan: string
   kind: number
@@ -176,6 +179,74 @@ export type Detail = {
     finished: string | null
   }
 }
+export type Match = {
+  id: string
+  status: number
+  supplier: boolean
+  company: string
+  interested: boolean | null
+  kind: number
+  planId: string | null
+  from: string
+  to: string
+  routeFrom: string
+  routeTo: string
+  departure: string
+  arrival: string
+  pickupAt: string
+  pickupFrom: string
+  pickupUntil: string
+  detourKm: number
+  utilization: number
+  riskIndex: number
+  level: number
+  score: number
+  category: number
+  kg: number
+  cubicMeters: number
+  vehicle: string
+  body: number
+  refrigerated: boolean
+  checked: string | null
+  decidedAt: string | null
+}
+export type MatchDetail = {
+  opportunity: Match
+  path: Point[]
+  pickup: Point
+  delivery: Point
+  contact: { name: string; email: string; phone: string | null; company: string } | null
+}
+export type Offer = {
+  id: string
+  planId: string | null
+  vehicleId: string
+  kind: number
+  status: number
+  from: string
+  to: string
+  departure: string
+  arrival: string
+  kg: number
+  cubicMeters: number
+  ready: boolean
+  matches: number
+  connected: number
+}
+export type Demand = {
+  id: string
+  cargoId: string
+  status: number
+  expired: boolean
+  origin: Place
+  destination: Place
+  pickupFrom: string
+  pickupUntil: string
+  kg: number
+  cubicMeters: number
+  matches: number
+}
+export type Connections = { limit: number | null; used: number; opportunities: Match[]; offers: Offer[]; demands: Demand[] }
 const server = (import.meta.env.VITE_API_URL ?? '').replace(/(\/api)?\/?$/, '')
 let token = ''
 export const sign = (value: string) => {
@@ -242,6 +313,16 @@ function explain(status: number, data: Record<string, unknown> | null, path: str
     RoutingFailed: 'O serviço de rotas não respondeu. A viagem ficou salva como rascunho.',
     AssignmentChanged: 'O cadastro usado nesta viagem mudou. Planeje novamente.',
     RescheduleRejected: 'Este horário não pode ser programado. Escolha outro.',
+    Capacity: 'O peso e o volume precisam caber no espaço livre do veículo.',
+    VehicleDimensions: 'Complete as medidas do veículo no cadastro antes de publicar.',
+    InvalidWindow: 'O prazo de coleta precisa terminar depois do início e ainda não ter passado.',
+    ReturnRouteFailed: 'O serviço de rotas não respondeu. Nada foi publicado. Tente de novo.',
+    RouteBlocked: 'Não há rota liberada para este veículo nesse caminho.',
+    RouteTooLong: 'A viagem é longa demais para calcular as paradas obrigatórias.',
+    AlreadyOffered: 'Esta viagem já tem uma oferta desse tipo.',
+    ConnectionLimit: 'O plano Gratuito fecha uma conexão por mês, e a deste mês já está em uso.',
+    OpportunityExpired: 'A data da coleta já passou. Esta oportunidade expirou.',
+    PendingInterest: 'Outra empresa tem interesse nesta demanda. Responda antes de alterar.',
     Deferred: 'A partida está além da previsão disponível. A análise será feita quando houver dados.',
   }
   const messages: Record<number, string> = {

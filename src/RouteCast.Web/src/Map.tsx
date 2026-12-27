@@ -78,8 +78,8 @@ export function PlacesMap({ places }: { places: (Place | null)[] }) {
     const chosen = places.flatMap((p, i) => (p ? [{ p, i }] : []))
     for (const { p, i } of chosen)
       pin(p, i === 0 ? 'A' : i === places.length - 1 ? 'B' : String(i), p.label).addTo(group)
-    if (chosen.length === 1) map.setView(xy(chosen[0].p), 9)
-    else if (chosen.length) map.fitBounds(L.latLngBounds(chosen.map(({ p }) => xy(p))), { padding: [90, 90] })
+    if (chosen.length === 1) map.setView(xy(chosen[0].p), 9, { animate: false })
+    else if (chosen.length) map.fitBounds(L.latLngBounds(chosen.map(({ p }) => xy(p))), { padding: [90, 90], animate: false })
     return () => {
       group.remove()
     }
@@ -88,6 +88,30 @@ export function PlacesMap({ places }: { places: (Place | null)[] }) {
   return (
     <div className="map-wrap">
       <div className="map" ref={root} aria-label="Mapa com os locais escolhidos" />
+      {offline && <Offline />}
+    </div>
+  )
+}
+
+export function ConnectionMap({ path, pickup, delivery }: { path: Point[]; pickup: Point; delivery: Point }) {
+  const { root, map, offline } = useMap()
+  const signature = [path.length, pickup.latitude, pickup.longitude, delivery.latitude, delivery.longitude].join()
+  useEffect(() => {
+    if (!map) return
+    const group = L.layerGroup().addTo(map)
+    L.polyline(path.map(xy), { color: '#fff', weight: 9 }).addTo(group)
+    const line = L.polyline(path.map(xy), { color: '#2453c6', weight: 5 }).bindTooltip('Rota do caminhão', { sticky: true }).addTo(group)
+    pin(pickup, 'C', 'Coleta').bindTooltip('Coleta').addTo(group)
+    pin(delivery, 'E', 'Entrega').bindTooltip('Entrega').addTo(group)
+    map.fitBounds(line.getBounds().extend(xy(pickup)).extend(xy(delivery)), { padding: [40, 40], animate: false })
+    return () => {
+      group.remove()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, signature])
+  return (
+    <div className="map-wrap">
+      <div className="map" ref={root} aria-label="Mapa da rota do caminhão, com a coleta e a entrega" />
       {offline && <Offline />}
     </div>
   )

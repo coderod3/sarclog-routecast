@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Logo } from './ui'
 
-const updated = '26 de dezembro de 2026'
+const updated = '27 de dezembro de 2026'
 type Section = [title: string, body: ReactNode]
 
 const terms: Section[] = [
@@ -33,8 +33,12 @@ const terms: Section[] = [
       <li>Não tentar acessar dados de outras empresas, sobrecarregar o serviço, copiar o sistema ou extrair dados dos provedores.</li>
     </ul>
   </>],
+  ['Conexões entre empresas', <>
+    <p>O RouteCast aponta empresas com espaço livre e empresas com carga no mesmo caminho. Ele não é transportadora nem intermediário: não cobra frete, não contrata e não verifica documentos, seguro ou habilitação.</p>
+    <p>Preço, contrato, seguro, documentos fiscais e responsabilidade pela carga são combinados diretamente entre as empresas, que devem conferir os dados uma da outra antes de fechar.</p>
+  </>],
   ['Planos e limites', <>
-    <p>Cada plano tem um limite mensal de rotas analisadas. Os provedores também impõem limites, que podem adiar uma análise. Valores e condições de cobrança, quando existirem, serão informados antes da contratação.</p>
+    <p>Cada plano tem um limite mensal de rotas analisadas, e o plano Gratuito fecha uma conexão por mês. Os provedores também impõem limites, que podem adiar uma análise. Valores e condições de cobrança, quando existirem, serão informados antes da contratação.</p>
   </>],
   ['Limite de responsabilidade', <>
     <p>O serviço é oferecido no estado em que se encontra, sem garantia de funcionamento contínuo ou de resultado. Na extensão permitida pela lei, o RouteCast, seus autores e colaboradores não respondem por:</p>
@@ -66,6 +70,7 @@ const privacy: Section[] = [
       <li><strong>Conta:</strong> nome, e-mail, CPF ou CNPJ, papel na empresa e senha, guardada apenas de forma cifrada por função de hash.</li>
       <li><strong>Operação:</strong> veículos, placas, cargas, motorista designado, origem, destino, paradas, horários e registros de início e conclusão.</li>
       <li><strong>Contato do motorista:</strong> telefone, quando informado pela empresa no convite.</li>
+      <li><strong>Conexões:</strong> espaço oferecido, cargas a transportar, locais, prazos e telefone da empresa, quando informado.</li>
       <li><strong>Segurança:</strong> endereço IP, usado para limitar tentativas de acesso, e o histórico de ações em cada viagem.</li>
     </ul>
     <p>Não coletamos a localização do motorista durante a viagem, não pedimos dados sensíveis e não vendemos dados.</p>
@@ -86,7 +91,12 @@ const privacy: Section[] = [
       <li><strong>Inteligência artificial (Google ou OpenAI):</strong> apenas resultados da análise, sem nome, placa, endereço ou outro dado pessoal, e só quando o resumo é pedido.</li>
       <li><strong>Hospedagem, banco de dados e e-mail:</strong> armazenamento e entrega das mensagens do sistema.</li>
     </ul>
-    <p>Dados de uma empresa não ficam visíveis para outra. Autoridades podem recebê-los quando a lei exigir.</p>
+    <p>Os dados de uma empresa só ficam visíveis para outra nas conexões que ela mesma publica:</p>
+    <ul>
+      <li><strong>Antes do aceite:</strong> nome da empresa, cidades, trajeto aproximado, prazos, tipo e tamanho da carga e características do veículo. Produtores rurais e motoristas autônomos aparecem sem nome.</li>
+      <li><strong>Depois do aceite:</strong> também os endereços de coleta e entrega e o nome, o e-mail e o telefone do responsável.</li>
+    </ul>
+    <p>Autoridades podem receber dados quando a lei exigir.</p>
   </>],
   ['Transferência internacional', <>
     <p>Alguns provedores mantêm servidores fora do Brasil, inclusive nos Estados Unidos. Nesses casos, a transferência serve à prestação do serviço e segue as hipóteses da LGPD.</p>
