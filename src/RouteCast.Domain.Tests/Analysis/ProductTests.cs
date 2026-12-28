@@ -18,7 +18,8 @@ public class ProductTests
     private sealed class Routes(SyntheticSource fixture) : IRouteSource, IPavementProvider
     {
         public string Name => "Fixture";
-        public Task<Itinerary[]> RoutesAsync(AnalysisInput input, CancellationToken ct) => fixture.RoutesAsync(input, ct);
+        public async Task<Itinerary[]> RoutesAsync(AnalysisInput input, CancellationToken ct) =>
+            (await fixture.RoutesAsync(input, ct)).WithoutRoadDetails();
         public Task<PavementResult> GetAsync(IReadOnlyList<RouteSection> sections, IReadOnlySet<string> wanted, CancellationToken ct) =>
             Task.FromResult(new PavementResult([], "HTTP 429", 1));
     }

@@ -56,8 +56,9 @@ public class PavementEvidenceTests
     {
         public string Name => "Fixture";
         public Task<Itinerary[]> RoutesAsync(AnalysisInput input, CancellationToken ct) =>
-            Task.FromResult<Itinerary[]>([new([new([new(0, 0, 0), new(0, .036, elevation)], 4000, First,
-                [new(0, First, "a", [.. attributes], 4000)])], blocked, [])]);
+            Task.FromResult(Describe([new([new([new(0, 0, 0), new(0, .036, elevation)], 4000, First,
+                [new(0, First, "a", [.. attributes], 4000)])], blocked, [])]));
+        private Itinerary[] Describe(Itinerary[] routes) => attributes.Length > 0 || paved != null ? routes : routes.WithoutRoadDetails();
         public Task<PavementResult> GetAsync(IReadOnlyList<RouteSection> sections, IReadOnlySet<string> wanted, CancellationToken ct) =>
             Task.FromResult(Fixtures.Surface(wanted, paved));
         public Task<ForecastWindow> FetchAsync(ForecastPoint point, CancellationToken ct)

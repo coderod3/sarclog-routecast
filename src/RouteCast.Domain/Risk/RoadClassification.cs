@@ -108,7 +108,7 @@ public sealed record RoadClassification(RoadType? Type, string Reason, Dictionar
                     continue;
                 }
                 bool paved = piece.Paved == true;
-                conflict |= !paved && (divided || hill > 0) || paved && dirtSignal;
+                conflict |= paved && dirtSignal;
                 if (!paved) Add(RoadType.Unpaved, meters);
                 else
                 {

@@ -32,7 +32,8 @@ public class AnalysisTests(ITestOutputHelper log)
                 return new([new(0, x, 0), new(0, x + .01, 0)], 1100, duration,
                     [new(0, duration, "a", ["dividedRoad"], 1100)]);
             }
-            return Task.FromResult<Itinerary[]>([new([Part(0, 175), Part(.01, 160)], false, [])]);
+            Itinerary[] routes = [new([Part(0, 175), Part(.01, 160)], false, [])];
+            return Task.FromResult(Unknown ? routes.WithoutRoadDetails() : routes);
         }
         public Task<PavementResult> GetAsync(IReadOnlyList<RouteSection> sections, IReadOnlySet<string> wanted, CancellationToken ct) =>
             Task.FromResult(Fixtures.Surface(wanted, Unknown ? null : true));

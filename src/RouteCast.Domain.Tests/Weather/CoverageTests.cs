@@ -28,7 +28,7 @@ public class CoverageTests(ITestOutputHelper log)
             foreach (var route in routes)
                 if (route.Sections[0].ProviderMeters >= 3999998)
                     route.Sections[0] = route.Sections[0] with { ProviderMeters = 4000000, Spans = [route.Sections[0].Spans[0] with { LengthMeters = 4000000 }] };
-            return routes.Select(r => r with { Blocked = false, Notices = [] }).ToArray();
+            return routes.WithoutRoadDetails().Select(r => r with { Blocked = false, Notices = [] }).ToArray();
         }
     }
 

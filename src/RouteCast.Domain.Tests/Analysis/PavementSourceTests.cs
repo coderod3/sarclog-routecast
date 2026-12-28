@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -13,9 +14,9 @@ public class PavementSourceTests
 {
     private readonly TestClock clock = new(DateTimeOffset.UnixEpoch);
     private static string Ref(int i) => $"here:cm:segment:{i}#+0..1";
-    private static RouteSection Section(int segments, int first = 0) => new(
+    private static RouteSection Section(int segments, int first = 0, params string[]? attributes) => new(
         [.. Enumerable.Range(0, segments * 2 + 1).Select(i => new Position(0, (first * 2 + i) * .01, 100))], segments * 2224,
-        TimeSpan.FromMinutes(segments), [.. Enumerable.Range(0, segments).Select(i => new RoadSpan(i * 2, null, Ref(first + i), [], null))]);
+        TimeSpan.FromMinutes(segments), [.. Enumerable.Range(0, segments).Select(i => new RoadSpan(i * 2, null, Ref(first + i), attributes?.ToImmutableArray(), null))]);
 
     private sealed class Memory : Dictionary<string, PavementPiece[]>, IPavementStore
     {
@@ -59,7 +60,7 @@ public class PavementSourceTests
         using var other = Client(r => second == 200 ? AllPaved(r) : new((HttpStatusCode)second), out var b);
         var store = new Memory();
         PavementSource Source() => new([new HereMapAttributes(first, "fixture"), new ValhallaSurface(other, clock, new())], store, cooldown);
-        var result = await Source().GetAsync([Section(1)], default);
+        var result = await Source().GetAsync([Section(1, 0, null)], default);
         Assert.Equal((hereCalls, secondCalls), (a.Calls, b.Calls));
         if (paved == null)
         {
@@ -71,13 +72,25 @@ public class PavementSourceTests
         var piece = Assert.Single(result.Intervals[Ref(0)]);
         Assert.Equal(paved, piece.Paved);
         if (here != 200) Assert.Contains("Valhalla", piece.Source);
-        await Source().GetAsync([Section(1)], default);
+        await Source().GetAsync([Section(1, 0, null)], default);
         Assert.Equal((hereCalls, secondCalls), (a.Calls, b.Calls));
-        await Source().GetAsync([Section(1, 5)], default);
+        await Source().GetAsync([Section(1, 5, null)], default);
         Assert.Equal(here == 200 ? 2 : 1, a.Calls);
     }
 
     private readonly PavementCooldown cooldown = new(new TestClock(DateTimeOffset.UnixEpoch));
+
+    [Fact]
+    public async Task RouteItselfTellsWhereThePavementEnds()
+    {
+        using var http = Client(AllPaved, out var handler);
+        var store = new Memory { [Ref(0)] = [new(0, 1, false, false, "older")] };
+        RouteSection[] sections = [Section(1, 0, "dividedRoad"), Section(1, 1, "dirtRoad"), Section(1, 2, null)];
+        var result = await new PavementSource([new ValhallaSurface(http, clock, new())], store, cooldown).GetAsync(sections, default);
+        Assert.Equal([true, false, true], Enumerable.Range(0, 3).Select(i => Assert.Single(result.Intervals[Ref(i)]).Paved));
+        Assert.Equal(["HERE", "HERE"], Enumerable.Range(0, 2).Select(i => result.Intervals[Ref(i)][0].Source));
+        Assert.Equal(1, handler.Calls);
+    }
 
     [Fact]
     public async Task SurfaceFollowsTheMatchedEdges()
@@ -138,6 +151,6 @@ public class PavementSourceTests
         Assert.Equal(6, handler.Calls);
         using var stopped = new CancellationTokenSource();
         await stopped.CancelAsync();
-        Assert.Equal("Timeout", (await provider.GetAsync([Section(1)], wanted, stopped.Token)).Status);
+        Assert.Equal("Timeout", (await provider.GetAsync([Section(1, 0, null)], wanted, stopped.Token)).Status);
     }
 }

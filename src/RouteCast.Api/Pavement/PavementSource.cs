@@ -87,20 +87,32 @@ public sealed class PavementSource(IReadOnlyList<IPavementProvider> providers, I
 {
     internal static bool Known(PavementPiece[] pieces) => pieces.All(p => p.Paved != null && !p.Conflict);
 
+    // A própria rota da HERE marca onde o piso deixa de ser pavimentado. As outras fontes cobrem os trechos sem essa resposta.
+    private static Dictionary<string, PavementPiece[]> Reported(IReadOnlyList<RouteSection> sections) =>
+        sections.SelectMany(s => s.Spans).Where(s => s.SegmentRef != null && s.Attributes is { IsDefault: false })
+            .GroupBy(s => s.SegmentRef!).ToDictionary(g => g.Key, g => new PavementPiece[]
+            { new(0, 1, !g.Any(s => s.Attributes!.Value.Contains("dirtRoad")), false, "HERE") });
+
     public async Task<PavementResult> GetAsync(IReadOnlyList<RouteSection> sections, CancellationToken deadline)
     {
         var references = sections.SelectMany(s => s.Spans).Select(s => s.SegmentRef).OfType<string>().ToHashSet();
-        var found = new Dictionary<string, PavementPiece[]>();
         if (references.Count == 0) return new([], "NoReferences", 0);
+        var found = Reported(sections);
         var status = new List<string>();
+        if (found.Count > 0) status.Add("HERE Route");
+        var pending = references.Where(r => !found.ContainsKey(r)).ToArray();
         PavementResult? failure = null;
         int calls = 0;
         try
         {
-            if (store != null)
-                try { found = await store.LoadAsync(references, deadline); }
+            if (store != null && pending.Length > 0)
+                try
+                {
+                    var saved = await store.LoadAsync(pending, deadline);
+                    foreach (var (reference, pieces) in saved) found[reference] = pieces;
+                    if (saved.Count > 0) status.Add("Cache");
+                }
                 catch (System.Data.Common.DbException) { status.Add("Cache Unavailable"); }
-            if (found.Count > 0) status.Add("Cache");
             foreach (var provider in providers)
             {
                 var wanted = references.Where(r => !found.ContainsKey(r)).ToHashSet();

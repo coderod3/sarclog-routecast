@@ -7,7 +7,7 @@ namespace RouteCast.Api.Pavement;
 
 public sealed record ValhallaOptions(double ChunkMeters = 170_000, int Concurrency = 1, TimeSpan Interval = default, int MaxCalls = 60);
 
-// Segunda fonte de pavimento, consultada quando a HERE Map Attributes não responde.
+// Reserva opcional de pavimento, ligada só com um servidor próprio ou contratado.
 public sealed class ValhallaSurface(HttpClient http, TimeProvider clock, ValhallaOptions options) : IPavementProvider
 {
     private const double MaxGapMeters = 1000, MaxOffsetMeters = 50;

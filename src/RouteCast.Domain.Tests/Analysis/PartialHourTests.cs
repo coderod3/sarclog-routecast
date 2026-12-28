@@ -10,12 +10,13 @@ namespace RouteCast.Domain.Tests.Analysis;
 
 public class PartialHourTests : IRouteSource
 {
-    private bool two;
+    private bool two, described;
     public Task<Itinerary[]> RoutesAsync(AnalysisInput input, CancellationToken ct)
     {
         var hour = TimeSpan.FromHours(1);
         RouteSection Part(double x) => new([new(0, x, 0), new(0, x + .01, 0)], 1112, hour, [new(0, hour, "a", [], 1112)]);
-        return Task.FromResult<Itinerary[]>([new(two ? [Part(0), Part(.01)] : [Part(0)], false, [])]);
+        Itinerary[] routes = [new(two ? [Part(0), Part(.01)] : [Part(0)], false, [])];
+        return Task.FromResult(described ? routes : routes.WithoutRoadDetails());
     }
 
     [Theory]
@@ -67,6 +68,7 @@ public class PartialHourTests : IRouteSource
     [InlineData("\"temp\":20", null, "")]
     public async Task FromTimeline(string attributes, int? expected, string reason, bool high = false, bool thermal = false, bool paved = false)
     {
+        described = paved;
         var now = DateTimeOffset.UnixEpoch;
         var clock = new TestClock(now);
         var json = TimelineTests.Payload("UTC", now.AddHours(2)).Replace("\"temp\":-3,\"precip\":0,\"windspeed\":15,\"windgust\":18,\"visibility\":1.25", attributes);

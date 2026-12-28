@@ -100,7 +100,7 @@ public class EvidenceTests
         PavementPiece[] paved = [new(0, 1, true, false, "fixture")];
         Assert.Equal(RoadType.SingleCarriageway, Classify(200, paved).Type);
         Assert.Equal("ElevationGap", Classify(null, paved).Reason);
-        Assert.Equal("OverlappingEvidence", Classify(250, [paved[0] with { Paved = false }]).Reason);
+        Assert.Equal(RoadType.Unpaved, Classify(250, [paved[0] with { Paved = false }]).Type);
     }
 
     [Fact]

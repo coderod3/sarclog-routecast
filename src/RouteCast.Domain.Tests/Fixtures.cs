@@ -22,6 +22,9 @@ internal static class Fixtures
             ? references.ToDictionary(r => r, _ => new PavementPiece[] { new(0, 1, value, false, "fixture") }) : []
         };
 
+    public static Itinerary[] WithoutRoadDetails(this Itinerary[] routes) => [.. routes.Select(r => r with
+    { Sections = [.. r.Sections.Select(s => s with { Spans = [.. s.Spans.Select(x => x with { Attributes = null })] })] })];
+
     public static Itinerary[] Saved(this AnalysisReport report) => report.Routes.Select(r => r.Source!).ToArray();
 }
 

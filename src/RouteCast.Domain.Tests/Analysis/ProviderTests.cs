@@ -90,7 +90,7 @@ public class ProviderTests
         pavement.Remove("b");
         Assert.Equal(2250, RoadClassification.Resolve(flat, pavement).UnknownMeters);
         pavement["a"] = false;
-        Assert.Equal("OverlappingEvidence", RoadClassification.Resolve(flat, pavement).Reason);
+        Assert.Equal("InsufficientCoverage", RoadClassification.Resolve(flat, pavement).Reason);
     }
 
     private sealed class Hanging : IHourlyProvider
