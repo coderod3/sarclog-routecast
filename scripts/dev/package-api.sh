@@ -7,7 +7,7 @@ git ls-files -z --cached --others --exclude-standard -- global.json src/RouteCas
   while IFS= read -r -d '' path; do
     [[ -f "$path" ]] || continue # Removed and not committed yet.
     case "$path" in
-      *.cs|*.csproj|*.props|global.json|src/RouteCast.Api/appsettings.json)
+      *.cs|*.csproj|*.props|*.csv|global.json|src/RouteCast.Api/appsettings.json)
         cp --parents "$path" "$target" ;;
     esac
   done

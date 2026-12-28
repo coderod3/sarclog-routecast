@@ -62,7 +62,7 @@ jobs:
           export GIT_INDEX_FILE="$RUNNER_TEMP/package.index"
           package="$RUNNER_TEMP/routecast-package"
           git --work-tree="$package" add -f -- global.json RouteCast.sln
-          git --work-tree="$package" add -f -- ':(glob)src/**/*.cs' ':(glob)src/**/*.csproj' ':(glob)src/**/*.props' src/RouteCast.Api/appsettings.json ':!**/obj/**' ':!**/bin/**'
+          git --work-tree="$package" add -f -- ':(glob)src/**/*.cs' ':(glob)src/**/*.csproj' ':(glob)src/**/*.props' ':(glob)src/**/*.csv' src/RouteCast.Api/appsettings.json ':!**/obj/**' ':!**/bin/**'
           commit=$(git commit-tree "$(git write-tree)" -p "$parent" -m "Package $GITHUB_SHA")
           git push "$remote" "$commit:refs/heads/main"
 
