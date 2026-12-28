@@ -97,7 +97,7 @@ public sealed record RoadClassification(RoadType? Type, string Reason, Dictionar
 
                 double hill = Math.Min(meters, mountains.Sum(m => Math.Max(0,
                     Math.Min(m.End, end + origin) - Math.Max(m.Start, start + origin))) * ratio);
-                bool divided = span.Attributes?.Contains("dividedRoad") == true;
+                bool divided = span.Attributes?.Any(a => a is "dividedRoad" or "motorway") == true;
                 if (piece.Paved == null && !dirtSignal)
                 {
                     unknown += meters;

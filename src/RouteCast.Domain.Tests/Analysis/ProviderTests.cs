@@ -93,6 +93,17 @@ public class ProviderTests
         Assert.Equal("InsufficientCoverage", RoadClassification.Resolve(flat, pavement).Reason);
     }
 
+    [Theory]
+    [InlineData(RoadType.Divided, "rightDrivingSide", "motorway", "controlledAccessHighway")]
+    [InlineData(RoadType.Divided, "rightDrivingSide", "dividedRoad")]
+    [InlineData(RoadType.SingleCarriageway, "rightDrivingSide")]
+    public void MotorwayIsDividedRoad(RoadType expected, params string[] attributes)
+    {
+        var part = RouteSegmenter.Split([new([new(0, 0, 0), new(0, .04, 0)], 4500, TimeSpan.FromMinutes(5),
+            [new(0, null, "a", [.. attributes], 4500)])]).Segments[0];
+        Assert.Equal(expected, RoadClassification.Resolve(part, new Dictionary<string, bool> { ["a"] = true }).Type);
+    }
+
     private sealed class Hanging : IHourlyProvider
     {
         public string Name => "Waiting";
