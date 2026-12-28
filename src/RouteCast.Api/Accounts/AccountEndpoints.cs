@@ -14,6 +14,8 @@ using RouteCast.Api.Models.Enums;
 using RouteCast.Api.Fleet;
 using RouteCast.Api.Cargo;
 using RouteCast.Api.Connections;
+using RouteCast.Api.Billing;
+using RouteCast.Api.Notifications;
 
 namespace RouteCast.Api.Accounts;
 
@@ -21,6 +23,7 @@ public sealed class AccountSettings(string secret, Uri baseUri, string terms, st
 {
     private const string Issuer = "routecast";
     private const string Audience = "routecast-registry";
+    private static readonly TimeSpan ManagerSession = TimeSpan.FromMinutes(30), DriverSession = TimeSpan.FromDays(7);
     private readonly SymmetricSecurityKey key = new(System.Text.Encoding.UTF8.GetBytes(secret));
     public Uri BaseUri { get; } = baseUri;
     public string TermsVersion { get; } = terms;
@@ -31,7 +34,7 @@ public sealed class AccountSettings(string secret, Uri baseUri, string terms, st
     public string Issue(Membership member, DateTimeOffset now) =>
         new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(Issuer, Audience,
             [new("sub", member.UserId.ToString()), new("stamp", member.Stamp.ToString())],
-            now.UtcDateTime, now.AddMinutes(30).UtcDateTime, new(key, SecurityAlgorithms.HmacSha256)));
+            now.UtcDateTime, now.Add(member.User.Role == UserRole.Driver ? DriverSession : ManagerSession).UtcDateTime, new(key, SecurityAlgorithms.HmacSha256)));
 
     public TokenValidationParameters Validation() => new()
     {
@@ -87,6 +90,8 @@ public static class AccountEndpoints
         services.AddPlanning(config);
         services.AddConnections(config);
         services.AddEmail(config);
+        services.AddNotifications();
+        services.AddBilling(config);
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = 429;
@@ -148,9 +153,10 @@ public static class AccountEndpoints
         {
             if (!ctx.Request.Path.StartsWithSegments("/api/registry")) { await next(); return; }
             ctx.Response.Headers.CacheControl = "no-store";
+            int size = ctx.Request.Path.StartsWithSegments("/api/registry/billing/webhook") ? 262144 : 16384;
             var limit = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
-            if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = 16384;
-            if (ctx.Request.ContentLength > 16384)
+            if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = size;
+            if (ctx.Request.ContentLength > size)
             { ctx.Response.StatusCode = 413; return; }
             try
             {
@@ -189,7 +195,14 @@ public static class AccountEndpoints
         group.MapPost("/session", (AccountService s, Tenant tenant, CancellationToken ct) => s.Renew(tenant, ct))
             .RequireAuthorization("Member").RequireRateLimiting("member");
         var managers = group.MapGroup("").RequireAuthorization("Manager").RequireRateLimiting("member");
-        group.MapTrips(managers);
+        var members = group.MapGroup("").RequireAuthorization("Member").RequireRateLimiting("member");
+        members.MapGet("/profile", (AccountService s, Tenant tenant, CancellationToken ct) => s.Profile(tenant, ct));
+        members.MapPut("/profile", (ProfileForm input, AccountService s, Tenant tenant, CancellationToken ct) => s.Rename(input, tenant, ct));
+        members.MapPost("/profile/password", (PasswordForm input, AccountService s, Tenant tenant, CancellationToken ct) =>
+            s.ChangePassword(input, tenant, ct));
+        members.MapPush();
+        members.MapTrips(managers);
+        group.MapBilling(managers);
         managers.MapUsers();
         managers.MapPlanning();
         managers.MapConnections();

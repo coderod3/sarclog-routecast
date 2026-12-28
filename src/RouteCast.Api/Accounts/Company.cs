@@ -13,6 +13,11 @@ public sealed class Company
     public string Plan { get; set; } = "Free";
     public int DailyHours { get; set; } = 10;
     public bool Meal { get; set; }
+    public int LeadMinutes { get; set; } = 30;
+    public string? BillingCustomer { get; set; }
+    public string? BillingSubscription { get; set; }
+    public DateTimeOffset? PlanEnds { get; set; }
+    public bool PaymentFailed { get; set; }
     public bool Active { get; set; } = true;
 }
 
@@ -24,7 +29,7 @@ public sealed class Membership
     public required Company Company { get; set; }
     public bool Active { get; set; } = true;
     public bool Confirmed { get; set; }
-    public Guid? PushSubscription { get; set; }
+    public string? Phone { get; set; }
     public Guid Stamp { get; set; } = Guid.NewGuid();
     public required string TermsVersion { get; set; }
     public required string PrivacyVersion { get; set; }

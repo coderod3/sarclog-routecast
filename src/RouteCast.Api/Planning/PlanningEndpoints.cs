@@ -53,6 +53,7 @@ internal static class PlanningEndpoints
             p.Catalog(quota, config, ct));
         workspace.MapPut("/journey", (JourneyRules data, Planner p, CancellationToken ct) => p.Journey(data, ct));
         workspace.MapPut("/contact", (ContactForm data, Planner p, CancellationToken ct) => p.Contact(data, ct));
+        workspace.MapPut("/notices", (NoticeRules data, Planner p, CancellationToken ct) => p.Notices(data, ct));
         workspace.MapGet("/places", (string q, Providers.Geocoder places, CancellationToken ct) => places.Search(q, ct));
         workspace.MapPut("/vehicles/{id:guid}", (Guid id, Dimensions data, Planner p, CancellationToken ct) => p.Technical(id, data, ct));
         workspace.MapGet("/draft/{id:guid}", (Guid id, Planner p, CancellationToken ct) => p.Resume(id, ct));

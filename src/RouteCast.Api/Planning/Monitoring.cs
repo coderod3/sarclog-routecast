@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RouteCast.Api.Accounts;
 using RouteCast.Api.Analysis;
+using RouteCast.Api.Notifications;
 using RouteCast.Api.Weather;
 using RouteCast.Domain.Planning;
 using RouteCast.Domain.Risk;
@@ -72,7 +73,7 @@ public sealed partial class Planner
         long version;
         if (claim.PlanId is not { } planId)
         {
-            await Inform(claim, ct);
+            await InformCompany(claim, ct);
             return;
         }
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
@@ -81,7 +82,7 @@ public sealed partial class Planner
             var plan = await Rows<PlannedRoute>().SingleAsync(p => p.Id == planId, ct);
             var job = await Rows<Work>().SingleAsync(w => w.Id == claim.Id, ct);
             version = plan.Version;
-            if (plan.Approved != job.Approval || plan.Status == PlanStatus.Cancelled)
+            if (plan.Approved != job.Approval || plan.Status == PlanStatus.Cancelled && job.Message != "TripCancelled")
                 job.State = WorkState.Cancelled;
             else if (job.Kind == WorkKind.Forecast)
             {

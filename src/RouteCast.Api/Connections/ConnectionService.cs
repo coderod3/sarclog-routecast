@@ -21,7 +21,7 @@ public record Answer([property: JsonRequired] bool Accept);
 public sealed record ConnectionSettings(double RadiusMeters);
 
 public sealed partial class ConnectionService(RouteCastDbContext db, Tenant tenant, TimeProvider clock, TimeZoneInfo zone,
-    AnalysisArchive archive, IRouteSource routes, IAnalysisEngine engine, ConnectionSettings settings, ConnectionQueue queue,
+    AnalysisArchive archive, IRouteSource routes, IAnalysisEngine engine, ConnectionSettings settings, JobQueue queue,
     ILogger<ConnectionService> log)
 {
     private readonly Dictionary<(Guid Company, string Message), Opportunity> notices = [];

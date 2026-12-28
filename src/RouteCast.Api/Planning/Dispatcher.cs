@@ -5,16 +5,15 @@ using RouteCast.Api.Data;
 
 namespace RouteCast.Api.Planning;
 
-public record OperationSettings(TimeSpan Interval, TimeSpan Lead, TimeSpan Tolerance)
+public record OperationSettings(TimeSpan Interval, TimeSpan Tolerance)
 {
     public static OperationSettings Read(IConfiguration config)
     {
         var interval = config.GetValue("Registry:MonitorHours", 6);
-        var lead = config.GetValue("Registry:LeadMinutes", 30);
         var tolerance = config.GetValue("Registry:ToleranceMinutes", 30);
-        if (interval is < 1 or > 168 || lead is < 0 or > 1440 || tolerance is < 0 or > 1440)
+        if (interval is < 1 or > 168 || tolerance is < 0 or > 1440)
             throw new InvalidOperationException("Invalid operation settings.");
-        return new(TimeSpan.FromHours(interval), TimeSpan.FromMinutes(lead), TimeSpan.FromMinutes(tolerance));
+        return new(TimeSpan.FromHours(interval), TimeSpan.FromMinutes(tolerance));
     }
 }
 

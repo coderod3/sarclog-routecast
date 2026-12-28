@@ -14,7 +14,7 @@ public record StartTrip(long Version, bool AcknowledgeAlert = false);
 
 internal static class TripEndpoints
 {
-    public static void MapTrips(this RouteGroupBuilder root, RouteGroupBuilder managers)
+    public static void MapTrips(this RouteGroupBuilder members, RouteGroupBuilder managers)
     {
         managers.MapPost("/plans/{id:guid}/share", (Guid id, ShareTrip input, Planner p, CancellationToken ct) =>
             p.Share(id, input, ct));
@@ -22,7 +22,6 @@ internal static class TripEndpoints
             p.Acknowledge(id, version, ct));
         managers.MapGet("/history", (DateTimeOffset? from, DateTimeOffset? until, int? page, bool? csv,
             Planner p, CancellationToken ct) => p.Completed(from, until, page ?? 1, csv == true, ct));
-        var members = root.MapGroup("").RequireAuthorization("Member").RequireRateLimiting("member");
         members.MapGet("/trips", (Planner p, CancellationToken ct) => p.Trips(ct));
         members.MapGet("/trips/{id:guid}", (Guid id, Planner p, CancellationToken ct) => p.Trip(id, ct));
         members.MapPost("/trips/{id:guid}/start", (Guid id, StartTrip input, Planner p, CancellationToken ct) =>
@@ -30,7 +29,6 @@ internal static class TripEndpoints
         members.MapPost("/trips/{id:guid}/finish", (Guid id, Planner p, CancellationToken ct) => p.Progress(id, null, ct));
         members.MapGet("/inbox", (Planner p, CancellationToken ct) => p.Inbox(ct));
         members.MapPost("/inbox/{id:guid}/read", (Guid id, Planner p, CancellationToken ct) => p.MarkRead(id, ct));
-        members.MapPut("/push-simulation", (bool consent, Planner p, CancellationToken ct) => p.Subscription(consent, ct));
     }
 }
 
@@ -38,7 +36,13 @@ public sealed partial class Planner
 {
     private static bool DriverAccess(PlannedRoute plan, Membership member) =>
         member.Active && member.Confirmed && member.Stamp == plan.SharedStamp &&
-        member.UserId == plan.DriverId && plan.Status != PlanStatus.Cancelled;
+        member.UserId == plan.DriverId;
+
+    internal static string Describe(PlannedRoute plan)
+    {
+        var draft = Read<Draft>(plan.Draft);
+        return Connections.ConnectionService.Short(draft.Origin.Label) + " → " + Connections.ConnectionService.Short(draft.Destination.Label);
+    }
 
     private async Task<OptionRecord> Current(PlannedRoute plan, CancellationToken ct)
     {
@@ -58,6 +62,7 @@ public sealed partial class Planner
         tenant.UserId = invite.UserId;
         plan.DriverId = invite.UserId;
         plan.SharedStamp = driver.Stamp;
+        plan.Opened = null;
         plan.Draft = Json(Read<Draft>(plan.Draft) with { DriverId = invite.UserId });
         plan.Version++;
         Record(plan, "RouteInvitationAccepted");
@@ -82,11 +87,14 @@ public sealed partial class Planner
         if (plan.SharedStamp != driver.Stamp)
         {
             plan.SharedStamp = driver.Stamp;
+            plan.Opened = null;
             Record(plan, "Shared");
+            Inform(plan, plan.DriverId, "RouteShared");
             await Regenerate(plan, await Current(plan, ct), ct);
             await db.SaveChangesAsync(ct);
         }
         await tx.CommitAsync(ct);
+        Announce();
         return Results.Ok(new { plan.Id, plan.Version, link = $"/api/registry/trips/{id}", smsSent = false });
     }
 
@@ -107,34 +115,47 @@ public sealed partial class Planner
     private IQueryable<PlannedRoute> Assigned() => Rows<PlannedRoute>().Where(p =>
         p.DriverId == tenant.UserId && p.SharedStamp == tenant.Stamp && p.Status != PlanStatus.Cancelled);
 
-    internal async Task<IResult> Trips(CancellationToken ct) => Results.Ok((await (from p in Assigned()
-                                                                                   join o in Rows<OptionRecord>() on p.Approved equals o.Id
-                                                                                   join v in db.Vehicles on p.VehicleId equals v.Id
-                                                                                   orderby p.Departure descending
-                                                                                   select new { Plan = p, o.Arrival, v.Plate }).Take(100).ToListAsync(ct)).Select(x =>
-                                                                                   {
-                                                                                       var draft = Read<Draft>(x.Plan.Draft);
-                                                                                       return new
-                                                                                       {
-                                                                                           x.Plan.Id,
-                                                                                           x.Plan.Version,
-                                                                                           x.Plan.Status,
-                                                                                           x.Plan.Level,
-                                                                                           x.Plan.AlertReason,
-                                                                                           x.Plan.Departure,
-                                                                                           x.Arrival,
-                                                                                           x.Plan.Started,
-                                                                                           x.Plan.Finished,
-                                                                                           x.Plate,
-                                                                                           from = draft.Origin.Label,
-                                                                                           to = draft.Destination.Label
-                                                                                       };
-                                                                                   }));
+    internal async Task<IResult> Trips(CancellationToken ct)
+    {
+        var rows = await (from p in Assigned()
+                          join o in Rows<OptionRecord>() on p.Approved equals o.Id
+                          join v in db.Vehicles on p.VehicleId equals v.Id
+                          orderby p.Departure descending
+                          select new { Plan = p, o.Arrival, v.Plate, v.Type.Category }).AsNoTracking().Take(100).ToListAsync(ct);
+        return Results.Ok(rows.Select(x =>
+        {
+            var draft = Read<Draft>(x.Plan.Draft);
+            var delay = x.Plan.Started - x.Plan.Departure ?? TimeSpan.Zero;
+            return new
+            {
+                x.Plan.Id,
+                x.Plan.Version,
+                x.Plan.Status,
+                x.Plan.Level,
+                x.Plan.AlertReason,
+                x.Plan.Departure,
+                planned = x.Arrival,
+                arrival = x.Arrival + delay,
+                delay,
+                x.Plan.Started,
+                x.Plan.Finished,
+                x.Plate,
+                x.Category,
+                from = draft.Origin.Label,
+                to = draft.Destination.Label
+            };
+        }));
+    }
 
     internal async Task<IResult> Trip(Guid id, CancellationToken ct)
     {
         var plan = await Assigned().SingleOrDefaultAsync(p => p.Id == id, ct);
         if (plan == null) return Results.NotFound();
+        if (plan.Opened == null)
+        {
+            var at = Now;
+            await Rows<PlannedRoute>().Where(p => p.Id == id && p.Opened == null).ExecuteUpdateAsync(s => s.SetProperty(p => p.Opened, at), ct);
+        }
         return await Itinerary(id, (await Current(plan, ct)).Id, ct, plan);
     }
 
@@ -173,6 +194,7 @@ public sealed partial class Planner
                     job.Due += delta;
                     job.Ready = job.Due;
                     job.RelevantUntil += delta;
+                    job.Entry += delta;
                 }
             }
             Record(plan, plan.Status == PlanStatus.Alert ? "StartedWithAlertAcknowledged" : "Started");
@@ -193,6 +215,7 @@ public sealed partial class Planner
         plan.Version++;
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        Announce();
         await connections.Synchronize(id, ct);
         return Results.Ok(new
         {

@@ -46,6 +46,7 @@ public sealed partial class Planner
             company.Kind,
             company.DailyHours,
             company.Meal,
+            company.LeadMinutes,
             ready = engine.Ready,
             ai = TravelSummary.Enabled(config),
             calls = new
@@ -58,7 +59,7 @@ public sealed partial class Planner
             },
             used = await usage.CountAsync(ct),
             vehicles = await db.Vehicles.Where(x => x.CompanyId == CompanyId && x.Active)
-                .Select(x => new
+                .OrderBy(x => x.Type.Category).ThenBy(x => x.Plate).Select(x => new
                 {
                     x.Id,
                     x.Plate,
@@ -72,13 +73,14 @@ public sealed partial class Planner
                     x.LengthCm,
                     x.TareKg,
                     x.GrossKg,
-                    x.High
+                    x.High,
+                    x.Units
                 }).ToListAsync(ct),
             cargo = await db.CargoTypes.Where(x => x.CompanyId == CompanyId)
-                .Select(x => new { x.Id, x.Name, x.Category }).ToListAsync(ct),
+                .OrderBy(x => x.Name).Select(x => new { x.Id, x.Name, x.Category }).ToListAsync(ct),
             drivers = await db.Memberships.Where(x => x.CompanyId == CompanyId && x.Active && x.Confirmed &&
                 (x.User.Role == UserRole.Driver || company.Kind == AccountKind.Independent && x.User.Role == UserRole.Manager))
-                .Select(x => new { id = x.UserId, x.User.Name }).ToListAsync(ct)
+                .OrderBy(x => x.User.Name).Select(x => new { id = x.UserId, x.User.Name, x.Phone }).ToListAsync(ct)
         });
     }
 
@@ -96,9 +98,8 @@ public sealed partial class Planner
 
     internal async Task<IResult> Contact(ContactForm input, CancellationToken ct)
     {
-        var phone = System.Text.RegularExpressions.Regex.Replace(input.Phone ?? "", @"[\s().-]", "");
-        if (phone != "" && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"\A\+?[0-9]{8,15}\z")) return Results.BadRequest();
-        await db.Companies.Where(x => x.Id == CompanyId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Phone, phone == "" ? null : phone), ct);
+        if (!Registration.Phone(input.Phone, out var phone)) return Results.BadRequest();
+        await db.Companies.Where(x => x.Id == CompanyId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Phone, phone), ct);
         return Results.NoContent();
     }
 

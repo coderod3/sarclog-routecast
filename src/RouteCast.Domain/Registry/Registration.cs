@@ -36,6 +36,13 @@ public static class Registration
             ? plate.Replace("-", "") : null;
     }
 
+    public static bool Phone(string? input, out string? phone)
+    {
+        var value = Regex.Replace(input ?? "", @"[\s().-]", "");
+        phone = value == "" ? null : value;
+        return phone == null || Regex.IsMatch(phone, @"\A\+?[0-9]{8,15}\z");
+    }
+
     public static CargoRiskProfile Defaults(CargoCategory category) => category switch
     {
         CargoCategory.Refrigerated => new(SensitivityLevel.Medium, SensitivityLevel.Medium, SensitivityLevel.Low, 35),

@@ -27,6 +27,7 @@ public sealed class Vehicle
     public decimal CapacityKg { get; set; }
     public decimal CapacityCubicMeters { get; set; }
     public bool Refrigerated { get; set; }
+    public int Units { get; set; } = 1;
     public bool Active { get; set; } = true;
 }
 

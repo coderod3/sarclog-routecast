@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using RouteCast.Api.Accounts;
 using RouteCast.Api.Data;
 
 namespace RouteCast.Api.Providers;
@@ -27,8 +28,20 @@ public class ApiUsage
 }
 
 public sealed class ApiQuota(IServiceScopeFactory scopes, IConfiguration config, TimeProvider clock,
-    ILogger<ApiQuota> log) : IApiQuota
+    IEmailSender mail, ILogger<ApiQuota> log) : IApiQuota
 {
+    private const int AlertPercent = 80;
+    private static readonly Dictionary<ApiService, string> Names = new()
+    {
+        [ApiService.Search] = "Busca de endereços (HERE)",
+        [ApiService.Routing] = "Rotas (HERE)",
+        [ApiService.MapAttributes] = "Atributos de via (HERE)",
+        [ApiService.Surface] = "Pavimento (Valhalla)",
+        [ApiService.Weather] = "Previsão (Visual Crossing)",
+        [ApiService.AlternateWeather] = "Previsão reserva (Open-Meteo)",
+        [ApiService.Summary] = "Resumo por IA"
+    };
+    private readonly Dictionary<ApiService, DateOnly> warned = [];
     private readonly Dictionary<ApiService, QuotaLimit> limits = Enum.GetValues<ApiService>()
         .ToDictionary(s => s, s => Configured(config.GetSection("Quota"), s));
 
@@ -70,19 +83,39 @@ public sealed class ApiQuota(IServiceScopeFactory scopes, IConfiguration config,
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<RouteCastDbContext>();
-            return await db.Database.ExecuteSqlInterpolatedAsync($"""
+            var rows = await db.Database.SqlQuery<QuotaUsage>($"""
                 INSERT INTO "ApiUsage" ("Service", "Day", "Requests", "Records", "Measured")
                 VALUES ({(int)service}, {Day(clock.GetUtcNow())}, 1, {records}, 0)
                 ON CONFLICT ("Service", "Day") DO UPDATE
                 SET "Requests" = "ApiUsage"."Requests" + 1, "Records" = "ApiUsage"."Records" + {records}
                 WHERE "ApiUsage"."Requests" < {limit.Requests} AND "ApiUsage"."Records" + {records} <= {limit.Records}
-                """, ct) == 1;
+                RETURNING "Requests", "Records", "Measured"
+                """).ToListAsync(ct);
+            if (rows.Count == 0) return false;
+            var used = rows[0];
+            Watch(service, Math.Max(Percent(used.Requests, limit.Requests), Percent(used.Records, limit.Records)));
+            return true;
         }
         catch (Exception e) when (e is Npgsql.NpgsqlException or InvalidOperationException && !ct.IsCancellationRequested)
         {
             log.LogError("API quota unavailable for {Service} ({Error}).", service, e.GetType().Name);
             return false;
         }
+    }
+
+    private static int Percent(int used, int limit) => (int)(100L * used / limit);
+
+    private void Watch(ApiService service, int percent)
+    {
+        var day = Day(clock.GetUtcNow());
+        if (percent < AlertPercent) return;
+        lock (warned)
+        {
+            if (warned.TryGetValue(service, out var last) && last == day) return;
+            warned[service] = day;
+        }
+        log.LogWarning("API quota for {Service} at {Percent}%.", service, percent);
+        _ = mail.QuotaAsync(Names[service], percent, ResetUtc);
     }
 
     public async Task ConfirmAsync(ApiService service, DateTimeOffset reservedAt, int reserved, int actual, CancellationToken ct)

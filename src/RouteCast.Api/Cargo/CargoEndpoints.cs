@@ -18,7 +18,7 @@ public static class CargoEndpoints
         group.MapGet("/defaults", () => Enum.GetValues<CargoCategory>()
             .Select(category => new { category, profile = Registration.Defaults(category) }));
         group.MapGet("/", (Tenant tenant, RouteCastDbContext db, CancellationToken ct) =>
-            db.CargoTypes.AsNoTracking().Where(c => c.CompanyId == tenant.Id)
+            db.CargoTypes.AsNoTracking().Where(c => c.CompanyId == tenant.Id).OrderBy(c => c.Name)
                 .Select(c => new { c.Id, c.Name, c.Category, c.Profile }).ToListAsync(ct));
         group.MapPost("/", (CargoInput input, Tenant tenant, RouteCastDbContext db, CancellationToken ct) =>
             Save(null, input, tenant, db, ct));

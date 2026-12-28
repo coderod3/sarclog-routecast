@@ -73,7 +73,7 @@ public static class ProviderSetup
             if (config.GetValue("Pavement:Here", true))
                 providers.Add(new HereMapAttributes(Http(sp, MapAttributes), config["HereMaps:ApiKey"] ?? "",
                     config.GetValue("Pavement:HereBatches", 2)));
-            if (config.GetValue("Pavement:Valhalla:Enabled", true)) providers.Add(sp.GetRequiredService<ValhallaSurface>());
+            if (!string.IsNullOrWhiteSpace(config["Pavement:Valhalla:BaseUrl"])) providers.Add(sp.GetRequiredService<ValhallaSurface>());
             return new PavementSource(providers, sp.GetRequiredService<IPavementStore>(), sp.GetRequiredService<PavementCooldown>());
         });
 

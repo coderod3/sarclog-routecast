@@ -45,6 +45,12 @@ public sealed partial class ConnectionService
         };
 
     // O endereço exato só aparece depois do aceite. Antes dele, a outra empresa vê a cidade.
+    internal static string Short(string label)
+    {
+        var place = Locality(label);
+        return place.StartsWith("Local ", StringComparison.Ordinal) ? label : place.Split(',')[0];
+    }
+
     internal static string Locality(string label)
     {
         var parts = Regex.Split(label, @",\s*|\s-\s|\s·\s").Select(p => p.Trim()).Where(p => p != "").ToArray();

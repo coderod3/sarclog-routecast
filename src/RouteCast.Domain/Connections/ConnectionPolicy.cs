@@ -7,7 +7,7 @@ public enum OpportunityStatus { Suggested, Interested, Connected, Declined, Expi
 
 public static class ConnectionPolicy
 {
-    public static int? MonthlyLimit(string plan) => plan == "Free" ? 1 : null;
+    public static int? MonthlyLimit(string plan) => Planning.Plans.Find(plan)?.Connections;
 
     public static bool CanConnect(string plan, int used) => MonthlyLimit(plan) is not { } limit || used < limit;
 

@@ -1,4 +1,6 @@
+using RouteCast.Api.Notifications;
 using RouteCast.Api.Planning;
+using RouteCast.Domain.Registry;
 using RouteCast.Domain.Planning;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
@@ -35,7 +37,7 @@ internal static class UserEndpoints
     {
         group.MapGet("/users", (Tenant tenant, RouteCastDbContext db, CancellationToken ct) =>
             db.Memberships.Where(m => m.CompanyId == tenant.Id).OrderBy(m => m.User.Name)
-                .Select(m => new { m.UserId, m.User.Name, m.User.Role, m.Active, m.Confirmed }).ToListAsync(ct));
+                .Select(m => new { m.UserId, m.User.Name, m.User.Role, m.Active, m.Confirmed, m.Phone }).ToListAsync(ct));
         group.MapPost("/users/invite", (Invite input, UserManagement service, CancellationToken ct) => service.Send(input, ct));
         group.MapPut("/users/{id:guid}", (Guid id, EditUser input, UserManagement service, CancellationToken ct) =>
             service.Edit(id, input, ct));
@@ -53,15 +55,16 @@ public class UserManagement(RouteCastDbContext db, Tenant tenant, IPasswordHashe
         var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var company = await db.LockCompany(tenant, ct);
-        if (input.Phone != null && !System.Text.RegularExpressions.Regex.IsMatch(input.Phone, @"\A\+?[0-9]{8,15}\z"))
+        if (!Registration.Phone(input.Phone, out var phone))
             return Results.BadRequest();
+        PlannedRoute? plan = null;
         if (input.PlanId.HasValue)
         {
             if (input.Role != UserRole.Driver || !input.ConfirmReassignment || input.Approval == null)
                 return Results.BadRequest();
-            if (!await db.Set<PlannedRoute>().AnyAsync(p => p.CompanyId == tenant.Id && p.Id == input.PlanId &&
-                p.Approved == input.Approval && (p.Status == PlanStatus.Scheduled || p.Status == PlanStatus.Alert), ct))
-                return Results.NotFound();
+            plan = await db.Set<PlannedRoute>().AsNoTracking().SingleOrDefaultAsync(p => p.CompanyId == tenant.Id && p.Id == input.PlanId &&
+                p.Approved == input.Approval && (p.Status == PlanStatus.Scheduled || p.Status == PlanStatus.Alert), ct);
+            if (plan == null) return Results.NotFound();
         }
         var member = await db.Memberships.FromSqlInterpolated(
                 $"""SELECT * FROM "Memberships" WHERE "CompanyId" = {tenant.Id} AND "InvitationHash" IS NOT NULL FOR UPDATE""")
@@ -79,6 +82,7 @@ public class UserManagement(RouteCastDbContext db, Tenant tenant, IPasswordHashe
             db.Add(member);
         }
         member.User.Role = input.Role;
+        member.Phone = phone ?? member.Phone;
         member.InvitationHash = AccountService.Digest(token);
         member.InvitationExpiry = clock.GetUtcNow().AddMinutes(settings.ConfirmationMinutes);
         if (input.PlanId is Guid route)
@@ -98,7 +102,8 @@ public class UserManagement(RouteCastDbContext db, Tenant tenant, IPasswordHashe
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        await mail.SendAsync(email, new Uri(settings.BaseUri, (input.PlanId == null ? "invite" : "route-invite") + "#token=" + token), ct);
+        await mail.SendAsync(email, new Uri(settings.BaseUri, (input.PlanId == null ? "invite" : "route-invite") + "#token=" + token),
+            new(null, company.Name, plan == null ? null : Planner.Describe(plan), plan?.Departure), ct);
         return Results.Ok(new { member.UserId });
     }
 
@@ -155,7 +160,7 @@ public class UserManagement(RouteCastDbContext db, Tenant tenant, IPasswordHashe
         member.User.Role = input.Role;
         member.Active = input.Active;
         member.Stamp = Guid.NewGuid();
-        member.PushSubscription = null;
+        await db.Set<PushDevice>().Where(d => d.UserId == id).ExecuteDeleteAsync(ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Results.NoContent();

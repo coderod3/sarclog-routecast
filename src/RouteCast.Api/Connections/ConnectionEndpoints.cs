@@ -10,10 +10,10 @@ internal static class ConnectionEndpoints
         var radius = config.GetValue("Registry:ConnectionRadiusKm", Compatibility.DefaultRadiusMeters / 1000);
         if (radius is not (> 0 and <= 200)) throw new InvalidOperationException("Invalid connection radius.");
         services.AddSingleton(new ConnectionSettings(radius * 1000));
-        services.AddSingleton<ConnectionQueue>();
+        services.AddSingleton<JobQueue>();
         services.AddScoped<ConnectionService>();
         services.AddTransient<ConnectionReview>();
-        services.AddHostedService<ConnectionWorker>();
+        services.AddHostedService<JobWorker>();
     }
 
     public static void MapConnections(this RouteGroupBuilder managers)

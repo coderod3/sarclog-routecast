@@ -25,6 +25,7 @@ public class PlannedRoute : TenantRecord
     public PlanStatus Status { get; set; }
     public long Version { get; set; } = 1;
     public Guid? SharedStamp { get; set; }
+    public DateTimeOffset? Opened { get; set; }
     public DateTimeOffset? Started { get; set; }
     public DateTimeOffset? Finished { get; set; }
     public string? AlertReason { get; set; }
@@ -56,6 +57,7 @@ public class MonthlyUsage : TenantRecord
     public Guid PlanId { get; set; }
     public int Month { get; set; }
     public bool Excess { get; set; }
+    public DateTimeOffset? Billed { get; set; }
 }
 
 public class RiskAnalysis : TenantRecord

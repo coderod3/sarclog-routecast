@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using NetTopologySuite.Geometries;
 using RouteCast.Api.Accounts;
+using RouteCast.Api.Billing;
 using RouteCast.Api.Cargo;
 using RouteCast.Api.Connections;
 using RouteCast.Api.Data;
@@ -23,7 +25,11 @@ namespace RouteCast.Demo;
 public sealed class DemoStartup : IHostingStartup
 {
     public void Configure(IWebHostBuilder builder) =>
-        builder.ConfigureServices(services => services.AddHostedService<DemoCompany>());
+        builder.ConfigureServices(services =>
+        {
+            services.AddHostedService<DemoCompany>();
+            services.TryAddSingleton<IBillingGateway, SimulatedBilling>();
+        });
 }
 
 public sealed class DemoCompany(IServiceScopeFactory scopes, IConfiguration config, IHostEnvironment environment) : IHostedService
@@ -76,7 +82,8 @@ public sealed class DemoCompany(IServiceScopeFactory scopes, IConfiguration conf
         });
     }
 
-    private void AddMember(RouteCastDbContext db, IPasswordHasher<User> hasher, Company company, string name, string login, UserRole role, string secret)
+    private void AddMember(RouteCastDbContext db, IPasswordHasher<User> hasher, Company company, string name, string login, UserRole role, string secret,
+        string? phone = null)
     {
         var password = config[secret];
         if (password?.Length is not >= 20) throw new InvalidOperationException("Local credentials missing: " + secret);
@@ -87,6 +94,7 @@ public sealed class DemoCompany(IServiceScopeFactory scopes, IConfiguration conf
             Company = company,
             User = user,
             Confirmed = true,
+            Phone = phone,
             AcceptedUtc = DateTimeOffset.UtcNow,
             TermsVersion = "fixture",
             PrivacyVersion = "fixture"
@@ -104,8 +112,8 @@ public sealed class DemoCompany(IServiceScopeFactory scopes, IConfiguration conf
             Meal = true
         };
         Member("Gestor de teste", "gestor", UserRole.Manager, "Demo:Manager");
-        Member("Ana • Teste", "ana", UserRole.Driver, "Demo:Driver");
-        Member("Carlos • Teste", "carlos", UserRole.Driver, "Demo:Driver");
+        Member("Ana • Teste", "ana", UserRole.Driver, "Demo:Driver", "16900000001");
+        Member("Carlos • Teste", "carlos", UserRole.Driver, "Demo:Driver", "16900000002");
         string[] names = ["Alimentos refrigerados", "Animais vivos", "Grãos a granel", "Vidros e cerâmicas", "Carga geral"];
         foreach (var category in Enum.GetValues<CargoCategory>())
             db.Add(new CargoType
@@ -115,18 +123,20 @@ public sealed class DemoCompany(IServiceScopeFactory scopes, IConfiguration conf
                 Name = names[(int)category],
                 Profile = Registration.Defaults(category)
             });
-        Truck("VUC", "TST1A01", 3000, 14, 290, 210, 620, 3500, 6500, false, VehicleBodyType.Closed);
+        Truck("VUC", "TST1A01", 3000, 14, 290, 210, 620, 3500, 6500, false, VehicleBodyType.Closed, units: 2);
         Truck("Truck", "TST2B02", 12000, 45, 390, 250, 1020, 9500, 22000, true, VehicleBodyType.Closed, true);
         Truck("Carreta", "TST3C03", 26000, 75, 410, 255, 1720, 15000, 42000, true, VehicleBodyType.Open);
         await db.SaveChangesAsync(ct);
 
-        void Member(string name, string login, UserRole role, string secret) => AddMember(db, hasher, company, name, login, role, secret);
+        void Member(string name, string login, UserRole role, string secret, string? phone = null) =>
+            AddMember(db, hasher, company, name, login, role, secret, phone);
         void Truck(string name, string plate, int kg, int volume, int height, int width, int length, int tare,
-            int gross, bool high, VehicleBodyType body, bool refrigerated = false) =>
+            int gross, bool high, VehicleBodyType body, bool refrigerated = false, int units = 1) =>
             db.Add(new Vehicle
             {
                 CompanyId = company.Id,
                 Plate = plate,
+                Units = units,
                 CapacityKg = kg,
                 CapacityCubicMeters = volume,
                 High = high,

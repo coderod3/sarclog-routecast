@@ -5,6 +5,7 @@ using RouteCast.Api.Data;
 using RouteCast.Api.Fleet;
 using RouteCast.Domain.Planning;
 using RouteCast.Domain.Risk;
+using RouteCast.Domain.Routing;
 
 namespace RouteCast.Api.Planning;
 
@@ -71,6 +72,7 @@ public sealed partial class Planner
             plan.Version++;
             await CancelWork(plan, ct);
             plan.Status = PlanStatus.Cancelled;
+            if (plan.SharedStamp != null) Inform(plan, plan.DriverId, "TripCancelled");
             plan.Intent = null;
             plan.Due = null;
             Add(new PlanEvent { PlanId = id, Actor = tenant.UserId, Version = plan.Version, At = Now, Action = "Cancelled" });
@@ -87,6 +89,7 @@ public sealed partial class Planner
                 input.Available, input.Rested, option.Departure, Now) ||
                 Json(await Resolve(snapshot.Draft, company, ct)) != Json(snapshot) || selection.Analysis.Created <= Now.AddHours(-1))
                 return Results.Conflict();
+            if (await Busy(plan, option.Departure, option.Arrival, ct) is { } clash) return Refuse(clash);
             plan.Version++;
             await CancelWork(plan, ct);
             Schedule(plan, option, input, "Approved");
@@ -95,6 +98,7 @@ public sealed partial class Planner
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Reserved, false).SetProperty(x => x.State, "Superseded"), ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        Announce();
         if (input == null) await connections.Synchronize(id, ct);
         return input == null ? Results.NoContent() : Results.Ok(new { plan.Version, plan.Approved, plan.Departure });
     }
@@ -162,6 +166,7 @@ public sealed partial class Planner
             p.Stale,
             p.Started,
             p.Finished,
+            p.Opened,
             p.Target,
             shared = p.SharedStamp != null,
             draft = Read<Draft>(p.Draft),
@@ -202,6 +207,9 @@ public sealed partial class Planner
     {
         var analysis = await Rows<RiskAnalysis>().AsNoTracking().SingleOrDefaultAsync(x => x.PlanId == id && x.Id == analysisId, ct);
         if (analysis == null) return Results.NotFound();
+        var plan = await Rows<PlannedRoute>().AsNoTracking().SingleAsync(x => x.Id == id, ct);
+        var bookings = plan.Status == PlanStatus.Analyzed ? await db.BookingsAsync(CompanyId, Now, ct) : [];
+        int units = await db.Vehicles.Where(v => v.CompanyId == CompanyId && v.Id == plan.VehicleId).Select(v => v.Units).SingleAsync(ct);
         var report = analysis.Report == null ? null : Read<ArchivedReport>(analysis.Report);
         var alternatives = await Rows<RouteAlternative>().AsNoTracking().Where(x => x.AnalysisId == analysisId)
             .OrderBy(x => x.Ordinal).ToListAsync(ct);
@@ -242,13 +250,15 @@ public sealed partial class Planner
                     driving = totals?.Driving ?? TimeSpan.FromTicks(itinerary.Sections.Sum(s => s.Duration.Ticks)),
                     bestShifts = totals?.BestShifts,
                     geometry = itinerary.Sections.Select(s => s.Geometry),
-                    options = options[a.Id].Select(o => Merge(o, o.Metrics == null ? null : Read<OptionMetrics>(o.Metrics), Exposure(o.Id)))
+                    options = options[a.Id].Select(o => Merge(o, o.Metrics == null ? null : Read<OptionMetrics>(o.Metrics), Exposure(o.Id),
+                        bookings.Clash(id, plan.VehicleId, units, plan.DriverId, new(o.Departure, o.Arrival))))
                 };
             })
         });
 
-        static object Merge(OptionRecord o, OptionMetrics? m, long[] exposure) => new
+        static object Merge(OptionRecord o, OptionMetrics? m, long[] exposure, Clash? clash) => new
         {
+            clash,
             exposure,
             o.Id,
             o.AlternativeId,
@@ -287,6 +297,29 @@ public sealed partial class Planner
         return Results.Ok(new { text, generated = text != null });
     }
 
+    private static ArchivedWeather? Worst(IEnumerable<ArchivedWeather> passage, RiskLevel? level)
+    {
+        var known = passage.Where(x => x.Factors != null).ToArray();
+        return known.FirstOrDefault(x => x.Factors!.OverallLevel == level) ?? known.MaxBy(x => x.Factors!.OverallLevel);
+    }
+
+    private IQueryable<Work> SegmentAlerts(PlannedRoute plan) => Rows<Work>().Where(w => w.PlanId == plan.Id && w.Approval == plan.Approved &&
+        w.Recipient == plan.DriverId && w.Segment != null && w.State != WorkState.Cancelled);
+
+    private static object Show(Work w) => new
+    {
+        w.Id,
+        w.Due,
+        w.Entry,
+        until = w.RelevantUntil,
+        w.Segment,
+        w.Place,
+        w.Condition,
+        w.Level,
+        w.Message,
+        w.ReadAt
+    };
+
     public async Task<IResult> Itinerary(Guid id, Guid optionId, CancellationToken ct, PlannedRoute? active = null)
     {
         var item = await ForPlan(id).SingleOrDefaultAsync(x => x.Option.Id == optionId, ct);
@@ -305,6 +338,9 @@ public sealed partial class Planner
             var start = cursor;
             cursor += s.Driving + TimeSpan.FromTicks(stops.Where(x => x.Segment == s.Ordinal).Sum(x => (x.End - x.Start).Ticks));
             var road = Read<ArchivedRoad>(s.Road);
+            var passage = evidence[s.Id].ToArray();
+            var worst = Worst(passage.Select(x => x.Weather), s.Level);
+            var points = Read<Position[]>(s.Points);
             return new
             {
                 s.Ordinal,
@@ -318,9 +354,13 @@ public sealed partial class Planner
                 road.Missing,
                 road.PeakIndex,
                 road.Explanation,
-                points = Read<object>(s.Points),
+                place = Routing.Localities.Between(points[0], points[^1]),
+                condition = DrivingAdvice.Condition(worst?.Factors, worst?.Forecast.Conditions() ?? new(null, null, null, null)),
+                advice = DrivingAdvice.Recommend(s.Level, worst?.Factors),
+                retrieved = worst?.Forecast.Hour?.RetrievedUtc,
+                points,
                 road = Read<object>(s.Road),
-                weather = evidence[s.Id].Select(x => new { sample = x.Row, observation = x.Weather })
+                weather = (active == null ? passage : passage.Where(x => x.Weather == worst)).Select(x => new { sample = x.Row, observation = x.Weather })
             };
         }).ToArray();
         return Results.Ok(new
@@ -335,6 +375,7 @@ public sealed partial class Planner
                 active.Finished,
                 active.Approved,
                 active.Latest,
+                delay = delta,
                 departure = item.Option.Departure + delta,
                 arrival = item.Option.Arrival + delta
             },
@@ -348,6 +389,7 @@ public sealed partial class Planner
             sources = evidence.SelectMany(x => x).Select(x => x.Weather.Forecast.Hour?.Provider).OfType<string>().Distinct().Order(),
             stops = stops.Select(s => new { s.Id, s.Activity, s.Segment, start = s.Start + delta, end = s.End + delta }),
             itinerary,
+            alerts = active == null ? null : (await SegmentAlerts(active).AsNoTracking().OrderBy(w => w.Due).ToListAsync(ct)).Select(Show),
             notices = Read<Analysis.Itinerary>(item.Alternative.Geometry).Notices
         });
     }

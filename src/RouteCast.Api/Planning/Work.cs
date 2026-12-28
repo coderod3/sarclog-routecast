@@ -29,6 +29,10 @@ public class Work : TenantRecord
     public DateTimeOffset? RelevantUntil { get; set; }
     public string? Forecast { get; set; }
     public int? Segment { get; set; }
+    public RouteCast.Domain.Risk.RiskLevel? Level { get; set; }
+    public DateTimeOffset? Entry { get; set; }
+    public string? Place { get; set; }
+    public string? Condition { get; set; }
 }
 
 public class RouteInvite : TenantRecord

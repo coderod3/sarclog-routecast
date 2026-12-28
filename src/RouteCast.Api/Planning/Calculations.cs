@@ -49,6 +49,9 @@ public sealed partial class Planner
                 var approved = await Approved(plan, ct);
                 if (approved == null) return Results.Conflict();
                 geometry = approved.Alternative.Geometry;
+                var length = approved.Option.Arrival - approved.Option.Departure;
+                var leaving = draft.WithStops ? draft.Target - length : draft.Target;
+                if (await Busy(plan, leaving, leaving + length, ct) is { } clash) return Refuse(clash);
             }
             if (refresh)
             {
@@ -106,6 +109,7 @@ public sealed partial class Planner
         var op = await Live(Now).SingleOrDefaultAsync(x => x.PlanId == id && x.Lease == lease, ct);
         if (op == null || plan.Version != op.Version) return Results.Conflict();
         bool charge = op.Reserved;
+        string? limit = null;
         op.Reserved = false;
         async Task<IResult> Failure(string code, int status)
         {
@@ -135,6 +139,13 @@ public sealed partial class Planner
                 !PlanningPolicy.CanSchedule(company.Plan, candidate.ApprovalEvidence, r.Blocked, candidate.Risk.Maximum,
                     move.AcceptCritical, move.Available, move.Rested, candidate.Departure, Now))
                 return await Failure("RescheduleRejected", 409);
+            if (await Busy(plan, candidate.Departure, candidate.Arrival, ct) is { } clash)
+            {
+                op.State = clash.Kind;
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return Refuse(clash);
+            }
         }
         if (report.Diagnostics.BudgetExhausted && forecasts.Length > 0 &&
             forecasts.All(f => f.Hour == null && f.Notice == null && f.Error == Weather.ForecastError.Budget))
@@ -143,7 +154,9 @@ public sealed partial class Planner
         {
             int used = await Rows<MonthlyUsage>().CountAsync(x => x.Month == op.Month, ct);
             if (!PlanningPolicy.CanReserve(company.Plan, used)) return await Failure("Quota", 409);
-            Add(new MonthlyUsage { PlanId = id, Month = op.Month, Excess = used >= 50 });
+            var terms = Plans.Find(company.Plan)!;
+            Add(new MonthlyUsage { PlanId = id, Month = op.Month, Excess = terms.IsExcess(used) });
+            limit = terms.Notice(used + 1);
         }
         if (refresh && !charge && !await Advanced(plan, report, ct))
         {
@@ -170,9 +183,13 @@ public sealed partial class Planner
             Schedule(plan, option, new(move.Version, option.Id, move.Available, move.Rested, move.AcceptCritical), "Rescheduled");
             await archive.SaveAsync(ct);
             await Regenerate(plan, option, ct);
+            if (plan.SharedStamp != null) Inform(plan, plan.DriverId, "TripRescheduled");
         }
+        if (limit != null) await Managers(plan, limit, ct);
         await archive.SaveAsync(ct);
         await tx.CommitAsync(ct);
+        Announce();
+        if (charge) queue.Post(new(CompanyId, Settle: true));
         if (move != null) await connections.Synchronize(id, ct);
         return Results.Ok(new { analysisId = analysis.Id, plan.Version });
     }

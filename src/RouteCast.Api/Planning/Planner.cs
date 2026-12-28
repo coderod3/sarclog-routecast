@@ -6,6 +6,7 @@ using RouteCast.Api.Analysis;
 using RouteCast.Api.Data;
 using RouteCast.Api.Fleet;
 using RouteCast.Api.Models.Enums;
+using RouteCast.Api.Notifications;
 using RouteCast.Domain.Planning;
 using RouteCast.Domain.Registry;
 using RouteCast.Domain.Risk;
@@ -34,7 +35,8 @@ public record Calculation(long Version, Guid Key);
 public record Reschedule(long Version, Guid Key, DateTimeOffset Target, bool Available, bool Rested, bool AcceptCritical = false);
 
 public sealed partial class Planner(RouteCastDbContext db, Tenant tenant, IAnalysisEngine engine, AnalysisArchive archive,
-    TimeProvider clock, TimeZoneInfo zone, OperationSettings settings, INotificationTransport transport, Connections.ConnectionService connections)
+    TimeProvider clock, TimeZoneInfo zone, OperationSettings settings, INotificationTransport transport, Connections.ConnectionService connections,
+    JobQueue queue)
 {
     private DateTimeOffset Now => clock.GetUtcNow();
     private Guid CompanyId => tenant.Id;
@@ -47,6 +49,12 @@ public sealed partial class Planner(RouteCastDbContext db, Tenant tenant, IAnaly
     }
     private static string Json<T>(T value) => JsonSerializer.Serialize(value);
     private static T Read<T>(string value) => JsonSerializer.Deserialize<T>(value)!;
+    private async Task<Clash?> Busy(PlannedRoute plan, DateTimeOffset departure, DateTimeOffset arrival, CancellationToken ct)
+    {
+        int units = await db.Vehicles.Where(v => v.CompanyId == CompanyId && v.Id == plan.VehicleId).Select(v => v.Units).SingleAsync(ct);
+        return (await db.BookingsAsync(CompanyId, Now, ct)).Clash(plan.Id, plan.VehicleId, units, plan.DriverId, new(departure, arrival));
+    }
+    private static IResult Refuse(Clash clash) => Results.Conflict(new { error = clash.Kind, clash });
     private static bool Editable(PlannedRoute plan) => plan.Status is PlanStatus.Draft or PlanStatus.Analyzed;
 
     private sealed record Snapshot(Draft Draft, AnalysisInput Input, decimal CapacityKg, decimal CapacityM3,
