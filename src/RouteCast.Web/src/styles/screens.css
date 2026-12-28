@@ -122,6 +122,10 @@
   font-size: 19px;
 }
 
+.usage .big {
+  margin-top: 10px;
+}
+
 .big strong {
   color: var(--brand-dark);
   font-size: 52px;

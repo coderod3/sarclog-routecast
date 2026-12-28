@@ -1,3 +1,5 @@
+import { city, moment } from './format'
+
 export type Point = { latitude: number; longitude: number }
 export type Place = Point & { label: string }
 export type Vehicle = {
@@ -14,6 +16,7 @@ export type Vehicle = {
   high: boolean
   refrigerated: boolean
   body: number
+  units: number
 }
 export type Catalog = {
   scope?: string
@@ -26,10 +29,11 @@ export type Catalog = {
   kind: number
   dailyHours: number
   meal: boolean
+  leadMinutes: number
   used: number
   calls: { search: number; routing: number; weather: number }
   vehicles: Vehicle[]
-  drivers: { id: string; name: string }[]
+  drivers: { id: string; name: string; phone: string | null }[]
   cargo: { id: string; category: number; name: string }[]
 }
 export type Draft = {
@@ -63,9 +67,12 @@ export type Plan = {
   started?: string | null
   finished?: string | null
   shared?: boolean
+  opened?: string | null
   events?: { action: string; at: string; systemActor: boolean; criticalAccepted: boolean }[]
 }
+export type Clash = { kind: string; planId: string; from: string; to: string; departure: string; arrival: string; units: number }
 export type Option = {
+  clash?: Clash | null
   approvable?: boolean
   exposure: number[]
   recoverable?: boolean
@@ -132,6 +139,10 @@ export type Segment = {
   missing?: string[]
   complete?: boolean
   explanation?: string
+  place?: string | null
+  condition?: string
+  advice?: string | null
+  retrieved?: string | null
   ordinal: number
   points: Point[]
   meters: number
@@ -161,7 +172,20 @@ export type Segment = {
     }
   }[]
 }
+export type SegmentAlert = {
+  id: string
+  due: string
+  entry: string
+  until: string
+  segment: number
+  place: string | null
+  condition: string
+  level: number
+  message: string
+  readAt: string | null
+}
 export type Detail = {
+  alerts?: SegmentAlert[] | null
   summary?: string
   itinerary: Segment[]
   stops: { activity: string | number; segment: number; start: string; end: string }[]
@@ -173,6 +197,7 @@ export type Detail = {
     status: number
     departure: string
     arrival: string
+    delay: string
     stale: boolean
     alertReason: string | null
     started: string | null
@@ -300,7 +325,10 @@ export class ApiError extends Error {
   }
 }
 
+const busy = (c: Clash) => city(c.from) + ' → ' + city(c.to) + ', de ' + moment(c.departure) + ' até ' + moment(c.arrival)
+
 function explain(status: number, data: Record<string, unknown> | null, path: string) {
+  const clash = data?.clash as Clash | undefined
   const known: Record<string, string> = {
     WeatherBudget:
       'O limite diário de previsões não cobre esta viagem, que exige previsão em ' +
@@ -323,6 +351,14 @@ function explain(status: number, data: Record<string, unknown> | null, path: str
     ConnectionLimit: 'O plano Gratuito fecha uma conexão por mês, e a deste mês já está em uso.',
     OpportunityExpired: 'A data da coleta já passou. Esta oportunidade expirou.',
     PendingInterest: 'Outra empresa tem interesse nesta demanda. Responda antes de alterar.',
+    DriverBusy: clash ? 'O motorista já tem viagem nesse horário: ' + busy(clash) + '. Escolha outro horário ou outra pessoa.' : '',
+    VehicleBusy: clash ? (clash.units > 1 ? 'As ' + clash.units + ' unidades deste veículo já estão' : 'Este veículo já está') +
+      ' em viagem nesse horário: ' + busy(clash) + '. Escolha outro horário ou outro veículo.' : '',
+    UnitsInUse: 'Há ' + data?.used + ' viagens programadas ao mesmo tempo com este veículo. Mantenha pelo menos ' + data?.used + ' unidades.',
+    WrongPassword: 'A senha atual não confere.',
+    PushRejected: 'O serviço de notificações não aceitou o envio. Desative e ative de novo neste aparelho.',
+    BillingUnavailable: 'O pagamento ainda não está disponível.',
+    BillingFailed: 'O serviço de pagamento não respondeu. Nada foi cobrado. Tente de novo.',
     Deferred: 'A partida está além da previsão disponível. A análise será feita quando houver dados.',
   }
   const messages: Record<number, string> = {

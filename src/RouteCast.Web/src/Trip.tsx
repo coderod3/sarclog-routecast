@@ -67,7 +67,17 @@ function TripPage({ plan, report, reload, refresh }: {
       {analyzed && c.plan === 'Free' && <p>O plano Gratuito analisa rotas, mas não programa viagens.</p>}
       {analyzed && c.plan !== 'Free' && option.feasible && (!fresh || !route.blocked) && (fresh ? (
         <>
-          <button className="primary" disabled={!option.approvable} onClick={() => approve(option)}>
+          {option.clash && (
+            <div className="warn" data-testid="clash">
+              <strong>{option.clash.kind === 'DriverBusy' ? driver?.name + ' já tem viagem nesse horário.' : option.clash.units > 1 ? 'As ' + option.clash.units + ' unidades deste veículo já estão em uso.' : 'Este veículo já tem viagem nesse horário.'}</strong>
+              <p>
+                {city(option.clash.from)} → {city(option.clash.to)}, de {moment(option.clash.departure)} até {moment(option.clash.arrival)}. Escolha outro horário ou{' '}
+                <a href={'#/planejar/' + plan.id}>{option.clash.kind === 'DriverBusy' ? 'troque o motorista' : 'troque o veículo'}</a>.
+              </p>
+              <a href={'#/viagem/' + option.clash.planId}>Ver a outra viagem</a>
+            </div>
+          )}
+          <button className="primary" disabled={!option.approvable || !!option.clash} onClick={() => approve(option)}>
             <CheckCircle2 /> Programar esta saída
           </button>
           {!option.approvable && (
@@ -105,6 +115,12 @@ function TripPage({ plan, report, reload, refresh }: {
           >
             <Send /> {plan.shared ? 'Roteiro com ' + driver?.name : 'Enviar roteiro ao motorista'}
           </button>
+          {plan.shared && (
+            <small>
+              {plan.opened ? 'Aberto em ' + moment(plan.opened) : 'O motorista ainda não abriu'}
+              {driver?.phone && <>. <a href={'tel:' + driver.phone}>Ligar para {driver.phone}</a></>}
+            </small>
+          )}
           <button onClick={() => open('move')}><CalendarClock /> Mudar horário</button>
         </>
       )}

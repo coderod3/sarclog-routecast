@@ -1,42 +1,23 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Plus, Truck } from 'lucide-react'
-import { api, ApiError, displayError } from './api'
+import { api, ApiError } from './api'
 import { useApp, useLoad } from './context'
 import { bodies, categories, digits, moment, plans } from './format'
+import { useSave } from './save'
 import { Alert, Dialog, Empty, Failure, Field, Loading, PageHead, Segmented } from './ui'
 
 type Vehicle = {
   id: string; plate: string; category: string; body: number; heightCm: number; averageSpeedKph: number; capacityKg: number
   capacityCubicMeters: number; refrigerated: boolean; active: boolean; widthCm: number | null; lengthCm: number | null
-  tareKg: number | null; grossKg: number | null; high: boolean | null
+  tareKg: number | null; grossKg: number | null; high: boolean | null; units: number
 }
 type Profile = {
   rainSensitivity: number; temperatureSensitivity: number; vibrationSensitivity: number
   upperTemperatureLimitCelsius: number | null; lowerTemperatureLimitCelsius: number | null
 }
 type Cargo = { id: string; name: string; category: number; profile: Profile }
-type User = { userId: string; name: string; role: number; active: boolean; confirmed: boolean }
-
-function useSave(done: (message: string) => void) {
-  const [error, fail] = useState('')
-  const [busy, wait] = useState(false)
-  return {
-    error, busy,
-    run: async (work: () => Promise<unknown>, message: string) => {
-      wait(true)
-      fail('')
-      try {
-        await work()
-        done(message)
-      } catch (e) {
-        fail(displayError(e))
-      } finally {
-        wait(false)
-      }
-    },
-  }
-}
+type User = { userId: string; name: string; phone: string | null; role: number; active: boolean; confirmed: boolean }
 
 export function Vehicles() {
   const { reload: reloadCatalog, notify } = useApp()
@@ -65,6 +46,7 @@ export function Vehicles() {
                 <Truck aria-hidden="true" />
                 <span className="plate">{v.plate}</span>
                 <strong>{v.category}</strong>
+                {v.units > 1 && <span className="units">{v.units} unidades</span>}
                 <span>{bodies[v.body]}{v.refrigerated && ', refrigerado'}</span>
                 <span>{digits(v.capacityKg)} kg, {digits(v.capacityCubicMeters)} m³</span>
                 {!v.tareKg && <em>Completar medidas</em>}
@@ -91,7 +73,7 @@ function VehicleForm({ vehicle: v, close, done }: { vehicle: Vehicle | null; clo
       const { id } = await api<{ id: string }>('vehicles' + (v ? '/' + v.id : ''), {
         plate: f.get('plate'), category: f.get('category'), body: n('body'), heightCm: Math.round(n('height') * 100),
         averageSpeedKph: n('averageSpeedKph'), capacityKg: n('capacityKg'), capacityCubicMeters: n('capacityCubicMeters'),
-        refrigerated: f.has('refrigerated'),
+        refrigerated: f.has('refrigerated'), units: n('units'),
       }, v ? 'PUT' : 'POST')
       await api('product/vehicles/' + id, {
         widthCm: Math.round(n('width') * 100), lengthCm: Math.round(n('length') * 100), heightCm: Math.round(n('height') * 100),
@@ -118,7 +100,8 @@ function VehicleForm({ vehicle: v, close, done }: { vehicle: Vehicle | null; clo
     <Dialog title={v ? 'Veículo ' + v.plate : 'Novo veículo'} close={close}>
       <form onSubmit={save}>
         <div className="pair">
-          <Field label="Placa"><input name="plate" required maxLength={8} pattern="[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}" title="Use o formato ABC1D23 ou ABC-1234" defaultValue={v?.plate} /></Field>
+          <Field label="Placa" hint="Com várias unidades, a de uma delas."><input name="plate" required maxLength={8} pattern="[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}" title="Use o formato ABC1D23 ou ABC-1234" defaultValue={v?.plate} /></Field>
+          <Field label="Unidades" hint="Quantos veículos iguais a este a empresa tem."><input type="number" name="units" required min="1" max="500" defaultValue={v?.units ?? 1} /></Field>
           <Field label="Categoria"><input name="category" required maxLength={80} placeholder="Truck, carreta, VUC" defaultValue={v?.category} /></Field>
           <Field label="Carroceria">
             <select name="body" defaultValue={v?.body ?? 0}>{bodies.map((x, i) => <option key={x} value={i}>{x}</option>)}</select>
@@ -296,7 +279,7 @@ export function Team() {
           {data.map((u) => (
             <li key={u.userId} data-off={!u.active}>
               <b aria-hidden="true">{u.confirmed ? u.name.charAt(0) : '?'}</b>
-              <span><strong>{u.confirmed ? u.name : 'Convite enviado'}</strong><small>{!u.active ? 'Sem acesso' : u.confirmed ? 'Ativo' : 'Aguardando aceite'}</small></span>
+              <span><strong>{u.confirmed ? u.name : 'Convite enviado'}</strong><small>{!u.active ? 'Sem acesso' : u.confirmed ? 'Ativo' : 'Aguardando aceite'}{u.phone && <>, <a href={'tel:' + u.phone}>{u.phone}</a></>}</small></span>
               {u.confirmed ? (
                 <>
                   <select aria-label={'Papel de ' + u.name} value={u.role} disabled={change.busy || !u.active} onChange={(e) => edit(u, Number(e.target.value), true)}>
@@ -317,7 +300,7 @@ export function Team() {
               const f = new FormData(e.currentTarget)
               void send.run(async () => {
                 try {
-                  await api('users/invite', { email: f.get('email'), role: Number(f.get('role')) })
+                  await api('users/invite', { email: f.get('email'), role: Number(f.get('role')), phone: f.get('phone') || null })
                 } catch (e) {
                   if (!(e instanceof ApiError)) throw e
                   throw e.status === 503 ? new Error('O envio de e-mail ainda não foi configurado neste ambiente.', { cause: e })
@@ -330,6 +313,7 @@ export function Team() {
             <Field label="Papel">
               <select name="role" defaultValue={driver}>{[driver, manager].map((r) => <option key={r} value={r}>{roles[r]}</option>)}</select>
             </Field>
+            <Field label="Telefone (opcional)"><input type="tel" name="phone" maxLength={20} pattern="[+]?[0-9 .()\-]{8,20}" title="Informe DDD e número" /></Field>
             {send.error && <Alert>{send.error}</Alert>}
             <button className="primary" disabled={send.busy}>Enviar convite</button>
           </form>
@@ -346,6 +330,10 @@ export function Company() {
     void reload()
   })
   const contact = useSave((text) => {
+    notify(text)
+    void reload()
+  })
+  const warning = useSave((text) => {
     notify(text)
     void reload()
   })
@@ -374,6 +362,25 @@ export function Company() {
           </form>
         </section>
         <section>
+          <h2>Avisos ao motorista</h2>
+          <p>Antes de cada trecho de risco alto ou crítico, o motorista recebe um aviso com a condição prevista e o que fazer.</p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const leadMinutes = Number(new FormData(e.currentTarget).get('leadMinutes'))
+              void warning.run(() => api('product/notices', { leadMinutes }, 'PUT'), 'Antecedência salva')
+            }}
+          >
+            <Field label="Antecedência" hint="Vale também para os avisos já programados.">
+              <select name="leadMinutes" defaultValue={c.leadMinutes}>
+                {[10, 15, 20, 30, 45, 60, 90, 120, 180].map((m) => <option key={m} value={m}>{m < 60 ? m + ' minutos' : digits(m / 60) + (m === 60 ? ' hora' : ' horas')} antes</option>)}
+              </select>
+            </Field>
+            {warning.error && <Alert>{warning.error}</Alert>}
+            <button className="primary" disabled={warning.busy}>Salvar antecedência</button>
+          </form>
+        </section>
+        <section>
           <h2>Contato para conexões</h2>
           <p>Só aparece para outra empresa depois que uma conexão é aceita.</p>
           <form
@@ -394,6 +401,7 @@ export function Company() {
           <h2>Plano {plan?.name ?? c.plan}</h2>
           <p className="big"><strong>{c.used}</strong> de {plan?.routes ?? '—'} rotas no mês</p>
           <progress max={plan?.routes ?? 1} value={c.used} aria-label="Rotas usadas no mês" />
+          <a className="button" href="#/assinatura">Ver plano e assinatura</a>
           <h3>Consultas de hoje</h3>
           <dl className="facts">
             <div><dt>Endereços</dt><dd>{digits(calls.search)}</dd></div>

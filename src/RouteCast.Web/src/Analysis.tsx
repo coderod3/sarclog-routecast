@@ -371,7 +371,7 @@ function Sources({ report, detail, option: o, route, waiting }: { report: Report
         </div>
         <div>
           <h3>Pista <b>{pct(o.roadPercent)}</b></h3>
-          <p>Rota da HERE. Pavimento da HERE ou do OpenStreetMap, pelo Valhalla.</p>
+          <p>Rota, tipo de pista e pavimento da HERE.</p>
           {o.roadPercent != null && o.roadPercent < 100 && <p>Sem essa informação em {stretch(route.meters * (1 - o.roadPercent / 100))} do caminho.</p>}
         </div>
         <div>

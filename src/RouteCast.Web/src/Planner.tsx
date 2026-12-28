@@ -4,7 +4,7 @@ import { api, ApiError, displayError } from './api'
 import type { Draft, Place, Plan } from './api'
 import { Address } from './Address'
 import { go, useApp, useLoad } from './context'
-import { categories, digits, inputTime, rawTime } from './format'
+import { categories, digits, inputTime, plans, rawTime } from './format'
 import { PlacesMap } from './Map'
 import { Alert, Failure, Field, Loading, Segmented } from './ui'
 
@@ -49,6 +49,7 @@ function Form({ plan }: { plan: Plan | null }) {
   const [driverId, setDriver] = useState(d.driverId ?? (c.drivers.length === 1 ? c.drivers[0].id : ''))
   const [load, setLoad] = useState(d.loadKg ? String(d.loadKg) : '')
   const [error, fail] = useState('')
+  const [spent, spend] = useState(false)
   const [step, setStep] = useState(-1)
   const saved = useRef(plan && plan.status < 2 ? { id: plan.id, version: plan.version, data: '' } : null)
   const abort = useRef<AbortController | null>(null)
@@ -94,7 +95,8 @@ function Form({ plan }: { plan: Plan | null }) {
       void reload()
       go('viagem/' + id)
     } catch (e) {
-      if (!ctrl.signal.aborted) fail(displayError(e))
+      if (e instanceof ApiError && e.data?.error === 'Quota') spend(true)
+      else if (!ctrl.signal.aborted) fail(displayError(e))
       setStep(-1)
     }
   }
@@ -183,7 +185,7 @@ function Form({ plan }: { plan: Plan | null }) {
                 <option value="">Escolher</option>
                 {c.vehicles.map((v) => (
                   <option key={v.id} value={v.id} disabled={!v.tareKg}>
-                    {v.category} {v.plate}{v.tareKg ? '' : ' (completar medidas)'}
+                    {v.category} {v.plate}{v.units > 1 ? ' (' + v.units + ' unidades)' : ''}{v.tareKg ? '' : ' (completar medidas)'}
                   </option>
                 ))}
               </select>
@@ -218,6 +220,14 @@ function Form({ plan }: { plan: Plan | null }) {
           </div>
         </fieldset>
         {error && <Alert>{error}</Alert>}
+        {spent && (
+          <Alert action={<a className="button" href="#/assinatura">Ver planos</a>}>
+            <strong>As {plans[c.plan]?.routes} rotas do seu plano neste mês acabaram.</strong> A viagem ficou salva como rascunho. Mude de plano para analisar agora ou espere o próximo mês.
+          </Alert>
+        )}
+        {c.plan === 'Scalable' && c.used >= plans.Scalable.routes && (
+          <p className="hint" data-testid="excess">Você já usou as {plans.Scalable.routes} rotas incluídas no mês. Esta análise será cobrada como excedente, R$ 2,20.</p>
+        )}
         <div className="planner-submit">
           {busy ? (
             <button

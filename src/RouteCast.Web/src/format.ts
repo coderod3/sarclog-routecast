@@ -17,6 +17,7 @@ export const relativeDay = (v: string | number) =>
 
 export const digits = (x: number, precision = 1) =>
   x.toLocaleString('pt-BR', { maximumFractionDigits: precision })
+export const money = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 export const km = (meters: number) => digits(meters / 1000, meters < 100000 ? 1 : 0) + ' km'
 export const stretch = (meters: number) => (meters < 1000 ? Math.max(1, Math.round(meters)) + ' m' : km(meters))
 export const inputTime = (date: number) => new Date(date - 3 * 3600000).toISOString().slice(0, 16)
@@ -64,6 +65,14 @@ const messages: Record<string, string> = {
   Recovered: 'O risco voltou ao nível aprovado.',
   LateStart: 'O motorista ainda não confirmou o início da viagem.',
   Completed: 'Viagem concluída.',
+  RouteShared: 'Você recebeu um novo roteiro.',
+  TripRescheduled: 'O gestor mudou o horário desta viagem.',
+  TripCancelled: 'O gestor cancelou esta viagem.',
+  UsageNear: 'Sua empresa usou 80% das rotas do mês.',
+  UsageReached: 'Sua empresa usou todas as rotas do mês.',
+  UsageExcess: 'As próximas rotas do mês são cobradas como excedente.',
+  PaymentFailed: 'O pagamento do plano não foi aprovado.',
+  PlanEnded: 'A assinatura terminou. Sua empresa voltou ao plano Gratuito.',
   NewOpportunities: 'Há novas oportunidades de transporte.',
   InterestReceived: 'Uma empresa tem interesse. Aceite ou recuse.',
   ConnectionAccepted: 'Conexão aceita. O contato já está disponível.',

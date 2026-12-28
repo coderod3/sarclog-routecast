@@ -8,6 +8,7 @@ export type AppState = {
   reload: () => Promise<void>
   unread: number
   refreshUnread: () => void
+  enter: (session: Session) => void
   logout: () => void
   notify: (text: string) => void
 }

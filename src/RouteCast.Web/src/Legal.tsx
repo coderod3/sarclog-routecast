@@ -38,7 +38,9 @@ const terms: Section[] = [
     <p>Preço, contrato, seguro, documentos fiscais e responsabilidade pela carga são combinados diretamente entre as empresas, que devem conferir os dados uma da outra antes de fechar.</p>
   </>],
   ['Planos e limites', <>
-    <p>Cada plano tem um limite mensal de rotas analisadas, e o plano Gratuito fecha uma conexão por mês. Os provedores também impõem limites, que podem adiar uma análise. Valores e condições de cobrança, quando existirem, serão informados antes da contratação.</p>
+    <p>Cada plano tem um limite mensal de rotas analisadas, e o plano Gratuito fecha uma conexão por mês. Os provedores também impõem limites, que podem adiar uma análise. </p>
+    <p>Os planos pagos são cobrados por mês, com renovação automática, em página da Stripe. O valor aparece antes da contratação. No Escalável, cada rota além das incluídas é cobrada na fatura seguinte. Você pode mudar ou cancelar a qualquer momento em Plano e assinatura, e o plano pago continua até o fim do período já pago.</p>
+    <p>Durante a fase de testes, o pagamento funciona em modo de demonstração e nenhum valor é cobrado.</p>
   </>],
   ['Limite de responsabilidade', <>
     <p>O serviço é oferecido no estado em que se encontra, sem garantia de funcionamento contínuo ou de resultado. Na extensão permitida pela lei, o RouteCast, seus autores e colaboradores não respondem por:</p>
@@ -69,7 +71,10 @@ const privacy: Section[] = [
     <ul>
       <li><strong>Conta:</strong> nome, e-mail, CPF ou CNPJ, papel na empresa e senha, guardada apenas de forma cifrada por função de hash.</li>
       <li><strong>Operação:</strong> veículos, placas, cargas, motorista designado, origem, destino, paradas, horários e registros de início e conclusão.</li>
-      <li><strong>Contato do motorista:</strong> telefone, quando informado pela empresa no convite.</li>
+      <li><strong>Contato do motorista:</strong> telefone, quando informado pela empresa no convite ou por ele no perfil.</li>
+      <li><strong>Uso do roteiro:</strong> quando o motorista abriu o roteiro, iniciou e concluiu a viagem.</li>
+      <li><strong>Aparelhos:</strong> se você ativar as notificações, o endereço de entrega criado pelo navegador e o tipo de aparelho.</li>
+      <li><strong>Assinatura:</strong> plano, valor, situação e período de cada cobrança. Não recebemos nem guardamos os dados do cartão.</li>
       <li><strong>Conexões:</strong> espaço oferecido, cargas a transportar, locais, prazos e telefone da empresa, quando informado.</li>
       <li><strong>Segurança:</strong> endereço IP, usado para limitar tentativas de acesso, e o histórico de ações em cada viagem.</li>
     </ul>
@@ -86,9 +91,11 @@ const privacy: Section[] = [
     <p>Enviamos a cada provedor somente o necessário para a função dele:</p>
     <ul>
       <li><strong>HERE:</strong> endereços buscados, coordenadas, horários, dimensões e peso do veículo.</li>
-      <li><strong>Visual Crossing, Open-Meteo e Valhalla:</strong> coordenadas do trajeto e, na previsão, o período.</li>
+      <li><strong>Visual Crossing e Open-Meteo:</strong> coordenadas do trajeto e, na previsão, o período.</li>
       <li><strong>MapTiler ou OpenStreetMap:</strong> o navegador baixa o mapa diretamente e, com isso, informa o endereço IP e a área exibida.</li>
       <li><strong>Inteligência artificial (Google ou OpenAI):</strong> apenas resultados da análise, sem nome, placa, endereço ou outro dado pessoal, e só quando o resumo é pedido.</li>
+      <li><strong>Google, Apple, Mozilla ou Microsoft:</strong> conforme o navegador, entregam as notificações. O conteúdo vai cifrado, e só o seu aparelho consegue ler.</li>
+      <li><strong>Stripe:</strong> e-mail do gestor, identificação da empresa e plano escolhido, para cobrar a assinatura.</li>
       <li><strong>Hospedagem, banco de dados e e-mail:</strong> armazenamento e entrega das mensagens do sistema.</li>
     </ul>
     <p>Os dados de uma empresa só ficam visíveis para outra nas conexões que ela mesma publica:</p>
@@ -105,7 +112,8 @@ const privacy: Section[] = [
     <p>Os dados da conta e das viagens são mantidos enquanto a empresa usar o serviço. Depois do pedido de encerramento, são apagados ou anonimizados, salvo o que a lei obrigar a guardar ou o que for necessário para a defesa de direitos.</p>
   </>],
   ['Armazenamento no navegador', <>
-    <p>Usamos o armazenamento da sessão do navegador só para manter você conectado. Ele é apagado ao sair ou ao fechar a aba. Não usamos cookies de publicidade nem ferramentas de rastreamento.</p>
+    <p>Usamos o armazenamento do navegador para manter você conectado. Para o gestor, ele é apagado ao sair ou ao fechar a aba. Para o motorista, a sessão dura até sete dias sem uso, e os roteiros recebidos ficam salvos no aparelho para abrir sem internet. Tudo é apagado ao sair da conta.</p>
+    <p>As notificações são opcionais e podem ser desativadas no perfil. Não usamos cookies de publicidade nem ferramentas de rastreamento.</p>
   </>],
   ['Segurança', <>
     <p>O acesso é separado por empresa e por papel, a sessão expira e a comunicação do serviço publicado usa HTTPS. Nenhum sistema é totalmente imune. Se houver um incidente com risco relevante, os afetados e a Autoridade Nacional de Proteção de Dados serão avisados conforme a lei.</p>
