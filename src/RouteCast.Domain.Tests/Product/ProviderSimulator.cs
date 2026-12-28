@@ -63,6 +63,8 @@ internal sealed class ProviderSimulator(TimeProvider clock) : IHttpMessageHandle
             "autosuggest.search.hereapi.com" => Places(Query(uri)["q"]),
             "generativelanguage.googleapis.com" or "api.openai.com" => new(HttpStatusCode.ServiceUnavailable),
             "router.hereapi.com" => Routes(uri),
+            "fcm.googleapis.com" => await Pushed(request, ct),
+            "api.stripe.com" => await Payment(request, ct),
             "smap.hereapi.com" => Surfaces(uri),
             "valhalla1.openstreetmap.de" => await Matches(request, ct),
             "weather.visualcrossing.com" => Weather(uri),
@@ -73,6 +75,27 @@ internal sealed class ProviderSimulator(TimeProvider clock) : IHttpMessageHandle
             _ when host.StartsWith("wis2") => Text("<ListBucketResult xmlns='http://s3.amazonaws.com/doc/2006-03-01/'><IsTruncated>false</IsTruncated></ListBucketResult>"),
             _ => throw new InvalidOperationException("Unexpected external address: " + host)
         };
+    }
+
+    public readonly ConcurrentQueue<(string Address, string Vapid, int Bytes)> Pushes = new();
+    public HttpStatusCode PushAnswer = HttpStatusCode.Created;
+    private async Task<HttpResponseMessage> Pushed(HttpRequestMessage request, CancellationToken ct)
+    {
+        Pushes.Enqueue((request.RequestUri!.AbsolutePath, request.Headers.GetValues("Authorization").Single(),
+            (await request.Content!.ReadAsByteArrayAsync(ct)).Length));
+        return new(PushAnswer);
+    }
+
+    public readonly ConcurrentQueue<(string Path, Dictionary<string, string> Fields)> Payments = new();
+    public Func<string, object?>? Billing;
+    private async Task<HttpResponseMessage> Payment(HttpRequestMessage request, CancellationToken ct)
+    {
+        var path = request.RequestUri!.AbsolutePath["/v1/".Length..];
+        if (Billing == null) return new(HttpStatusCode.PaymentRequired);
+        var body = request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct);
+        Payments.Enqueue((path, body.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('='))
+            .ToDictionary(x => WebUtility.UrlDecode(x[0]), x => WebUtility.UrlDecode(x[1]))));
+        return Billing(path) is { } answer ? new() { Content = JsonContent.Create(answer) } : new(HttpStatusCode.NotFound);
     }
 
     private static HttpResponseMessage Text(string body) => new() { Content = new StringContent(body) };
@@ -148,7 +171,7 @@ internal sealed class ProviderSimulator(TimeProvider clock) : IHttpMessageHandle
                 length = (int)meters,
                 duration = (int)Math.Ceiling(meters / Kph * 3.6),
                 segmentRef = $"here:cm:segment:{id}#+0..1",
-                streetAttributes = Array.Empty<string>(),
+                streetAttributes = new[] { "rightDrivingSide" },
                 notices = restricted && i == 0 ? new[] { 0 } : []
             };
         }).ToArray();

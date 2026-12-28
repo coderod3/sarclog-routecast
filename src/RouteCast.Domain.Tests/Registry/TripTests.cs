@@ -3,6 +3,7 @@ using RouteCast.Demo;
 using RouteCast.Domain.Weather;
 using RouteCast.Domain.Risk;
 using RouteCast.Domain.Tests.Weather;
+using RouteCast.Api.Notifications;
 using RouteCast.Api.Planning;
 using RouteCast.Api.Weather;
 using RouteCast.Api.Analysis;
@@ -212,7 +213,6 @@ public partial class RegistryTests
         await Expect(404, Call(trip, bearer: foreign));
         await Expect(404, Call(trip, bearer: manager));
         await Expect(409, Call(trip + "/finish", new { }, driver));
-        await Ok(Call("push-simulation?consent=true", new { }, driver, HttpMethod.Put));
         Task<JsonElement> Route() => Ok(Call(trip, bearer: driver));
         var original = await Route();
         Assert.Equal(digest, original.GetProperty("digest").GetString());

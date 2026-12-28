@@ -58,10 +58,16 @@ public partial class RegistryTests(ITestOutputHelper log)
     internal sealed class Mailbox : IEmailSender
     {
         public readonly ConcurrentDictionary<string, Uri> Links = new();
-        public Task SendAsync(string email, Uri link, CancellationToken ct)
+        public Task SendAsync(string email, Uri link, MailContext context, CancellationToken ct)
         {
             Assert.Equal("localhost", link.Host);
             Links[email] = link;
+            return Task.CompletedTask;
+        }
+        public readonly ConcurrentQueue<(string Service, int Percent)> Quotas = new();
+        public Task QuotaAsync(string service, int percent, DateTimeOffset reset)
+        {
+            Quotas.Enqueue((service, percent));
             return Task.CompletedTask;
         }
         public string Token(string email) => Links[email].Fragment.Split('=')[1];
@@ -181,7 +187,7 @@ public partial class RegistryTests(ITestOutputHelper log)
         string first = await Login(a, password), second = await Login(b, password);
         await Expect(200, Call("me", bearer: first));
         await Expect(401, Call("me", bearer: first + "x"));
-        var member = await db.Memberships.AsNoTracking().SingleAsync(m => m.User.Email == a);
+        var member = await db.Memberships.AsNoTracking().Include(m => m.User).SingleAsync(m => m.User.Email == a);
         var expired = app.Services.GetRequiredService<AccountSettings>().Issue(member, DateTimeOffset.UtcNow.AddHours(-1));
         await Expect(401, Call("me", bearer: expired));
         http.DefaultRequestHeaders.Add("Cookie", "auth_token=" + first);

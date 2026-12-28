@@ -13,6 +13,7 @@ using RouteCast.Api.Data.Config;
 using RouteCast.Api.Fleet;
 using RouteCast.Api.Models;
 using RouteCast.Api.Models.Enums;
+using RouteCast.Api.Notifications;
 using RouteCast.Api.Planning;
 using RouteCast.Domain.Planning;
 using RouteCast.Domain.Registry;
@@ -63,6 +64,7 @@ public partial class RegistryTests
             VehicleId = vehicle.Id,
             CargoId = cargo.Id,
             Status = PlanStatus.Completed,
+            Draft = """{"Origin":{"Label":"A","Latitude":0,"Longitude":0},"Destination":{"Label":"B","Latitude":0,"Longitude":0},"HighVehicle":false,"WithStops":true}""",
             Target = DateTimeOffset.UtcNow
         };
         db.Add(plan);

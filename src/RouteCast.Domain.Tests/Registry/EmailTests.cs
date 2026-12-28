@@ -19,10 +19,36 @@ public class EmailTests
         var accounts = new AccountSettings(new string('k', 40), new("https://example.invalid/"), "1", "1", 10, 10);
         var mail = new SmtpMail(new("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, false, null, null, "from@example.invalid"),
             accounts, new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), NullLogger<SmtpMail>.Instance);
-        await mail.SendAsync("to@example.invalid", new("https://example.invalid/reset#token=abc"), default);
+        await mail.SendAsync("to@example.com", new("https://example.invalid/reset#token=abc"), new("Ana"), default);
         var text = await received.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Contains("RCPT TO:<to@example.invalid>", text);
+        Assert.Contains("RCPT TO:<to@example.com>", text);
         Assert.Contains("From: ", text);
+        Assert.Contains("multipart/alternative", text);
+        Assert.Contains("text/html", text);
+        Assert.Contains("text/plain", text);
+        Assert.Contains("quoted-printable", text);
+        Assert.DoesNotContain("base64", text);
+        Assert.Single(text.Split('\n'), l => l.StartsWith("Message-ID: <", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("confirm", "Confirmar e-mail", "24 horas")]
+    [InlineData("reset", "Criar nova senha", "30 minutos")]
+    [InlineData("invite", "Criar meu acesso", "24 horas")]
+    [InlineData("route-invite", "Ver meu roteiro", "Limeira")]
+    public void EveryAccountMessageHasButtonContextAndPlainText(string page, string action, string detail)
+    {
+        var link = new Uri($"https://example.invalid/{page}#token=abc");
+        var mail = SmtpMail.Account(link, new("Ana <b>", "Transportes & Cia", "Limeira → Santos", DateTimeOffset.UnixEpoch),
+            new(new string('k', 40), new("https://example.invalid/"), "1", "1", 1440, 30));
+        foreach (var body in new[] { mail.Html(), mail.Plain() })
+        {
+            Assert.Contains(action, body);
+            Assert.Contains(link.AbsoluteUri, body);
+            Assert.Contains(detail, body);
+        }
+        Assert.DoesNotContain("<b>", mail.Html());
+        Assert.DoesNotContain("Transportes & Cia", mail.Html());
     }
 
     [Fact]
@@ -35,7 +61,7 @@ public class EmailTests
         var mail = new SmtpMail(new("127.0.0.1", port, false, null, null, "from@example.invalid"),
             new(new string('k', 40), new("https://example.invalid/"), "1", "1", 10, 10),
             new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), NullLogger<SmtpMail>.Instance);
-        await mail.SendAsync("to@example.invalid", new("https://example.invalid/confirm#token=abc"), default);
+        await mail.SendAsync("to@example.com", new("https://example.invalid/confirm#token=abc"), new("Ana"), default);
     }
 
     [Theory]

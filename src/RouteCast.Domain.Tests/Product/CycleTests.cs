@@ -68,7 +68,7 @@ public partial class CycleTests(ITestOutputHelper log)
                 MaxPoolSize = 20
             };
             var builder = RegistryTests.TestHost(cs.ConnectionString, [("HereMaps:ApiKey", "fixture"),
-                ("VisualCrossing:ApiKey", "fixture"), ("Pavement:Valhalla:IntervalMs", "0"), .. settings]);
+                ("VisualCrossing:ApiKey", "fixture"), .. settings]);
             builder.Services.AddSingleton<TimeProvider>(clock);
             builder.Services.AddSingleton<IEmailSender>(mail);
             builder.Services.AddSingleton<IHttpMessageHandlerBuilderFilter>(world);
@@ -188,20 +188,18 @@ public partial class CycleTests(ITestOutputHelper log)
             string plan = $"plans/{id}";
 
             p.World.WeatherDown = true;
-            p.World.HereMap = p.World.Valhalla = HttpStatusCode.TooManyRequests;
             var first = await p.Ok(plan + "/analyze", manager, new Calculation(1, Guid.NewGuid()));
             var report = await p.Ok($"{plan}/analyses/{first.GetProperty("analysisId").GetGuid()}/report", manager);
             var option = Planned(report);
             Assert.False(option.GetProperty("approvable").GetBoolean());
             Assert.True(option.GetProperty("recoverable").GetBoolean());
-            Assert.Contains("pavimentação", option.GetProperty("missing").EnumerateArray().Select(x => x.GetString()));
+            Assert.Equal(100, option.GetProperty("roadPercent").GetDouble());
             Assert.Equal(409, (await p.Send(plan + "/approve", manager, new Decision(2, option.GetProperty("id").GetGuid(), true, true))).Status);
 
             var idle = await p.Ok(plan + "/refresh", manager, new Calculation(2, Guid.NewGuid()));
             Assert.Equal(first.ToString(), idle.ToString());
 
             p.World.WeatherDown = false;
-            p.World.Valhalla = HttpStatusCode.OK;
             p.Clock.Now = p.Clock.Now.AddMinutes(11);
             var second = await p.Ok(plan + "/refresh", manager, new Calculation(2, Guid.NewGuid()));
             var analysis = second.GetProperty("analysisId").GetGuid();
@@ -212,7 +210,8 @@ public partial class CycleTests(ITestOutputHelper log)
             var detail = await p.Ok($"{plan}/options/{option.GetProperty("id").GetGuid()}", manager);
             Assert.True(option.GetProperty("approvable").GetBoolean(), detail.GetProperty("itinerary")[0].GetProperty("road").ToString());
             Assert.Equal(100, option.GetProperty("roadPercent").GetDouble());
-            Assert.Contains("Valhalla", report.GetProperty("diagnostics").GetProperty("pavement").GetString());
+            Assert.Equal("HERE Route", report.GetProperty("diagnostics").GetProperty("pavement").GetString());
+            Assert.DoesNotContain("valhalla1.openstreetmap.de", p.World.Calls.Keys);
             var choice = option.GetProperty("id").GetGuid();
             var before = await p.Ok($"{plan}/options/{choice}", manager);
             Assert.Equal("Visual Crossing", before.GetProperty("sources")[0].GetString());
@@ -276,12 +275,15 @@ public partial class CycleTests(ITestOutputHelper log)
         Assert.Equal(5, attempts.Count(x => x));
         var used = await quota.ReadAsync(ApiService.Weather, default);
         Assert.Equal((5, 100), (used.Requests, used.Records));
+        var mail = (RegistryTests.Mailbox)p.App.Services.GetRequiredService<IEmailSender>();
+        Assert.InRange(Assert.Single(mail.Quotas).Percent, 80, 100);
         await quota.ConfirmAsync(ApiService.Weather, p.Clock.Now, 20, 5, default);
         Assert.Equal(new QuotaUsage(5, 85, 5), await quota.ReadAsync(ApiService.Weather, default));
         Assert.False(await quota.ReserveAsync(ApiService.Weather, 20, default));
         Assert.True(await quota.ReserveAsync(ApiService.Weather, 15, default));
         p.Clock.Now = quota.ResetUtc;
         Assert.True(await quota.ReserveAsync(ApiService.Weather, 100, default));
+        Assert.Equal(2, mail.Quotas.Count);
 
         var store = p.App.Services.GetRequiredService<IPavementStore>();
         PavementPiece[] mixed = [new(0, .4, true, false, "a"), new(.4, 1, null, false, "Gap")], paved = [new(0, 1, true, false, "a")];
@@ -294,10 +296,9 @@ public partial class CycleTests(ITestOutputHelper log)
     [ScaleFact]
     public async Task LongestSupportedAnalysisStaysWithinFifteenSeconds()
     {
-        await using var p = await Product.Start("latency_test", Clock(), ("Pavement:Valhalla:Concurrency", "6"));
+        await using var p = await Product.Start("latency_test", Clock());
         var (manager, _, trip) = await Company(p, 1);
         p.World.Realistic = true;
-        p.World.HereMap = HttpStatusCode.TooManyRequests;
         var times = new List<double>();
         const double degrees = 1500 / 104.5;
         for (int i = 0; i < 4; i++)

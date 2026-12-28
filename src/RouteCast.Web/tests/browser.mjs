@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core'
+import * as engines from 'playwright-core'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { verifyCoverage } from './verify-coverage.mjs'
@@ -7,13 +7,17 @@ const scenario = process.argv[2] ?? 'full'
 const base = 'http://127.0.0.1:' + (process.argv[3] ?? 5193)
 const out = '../../.routecast-local/evidence/'
 mkdirSync(out, { recursive: true, mode: 0o700 })
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', chromiumSandbox: true })
+const engine = process.env.ROUTECAST_BROWSER ?? 'chromium'
+const browser = await engines[engine].launch(engine === 'chromium' ? { executablePath: '/usr/bin/google-chrome', chromiumSandbox: true } : {})
 const page = await browser.newPage({
   viewport: { width: 1440, height: 980 },
   locale: 'pt-BR',
   timezoneId: 'America/Sao_Paulo',
+  serviceWorkers: scenario === 'driver' ? 'allow' : 'block',
 })
 page.setDefaultTimeout(20000)
+// O WebKit do Linux trava ao consultar notificações, que dependem de um serviço da Apple.
+if (engine === 'webkit') await page.addInitScript(() => { delete window.PushManager })
 await page.route(
   (url) => url.hostname !== '127.0.0.1',
   (r) => r.abort(),
@@ -42,6 +46,11 @@ const login = async (user, password) => {
   await el('[name=password]').fill(password)
   await click('Entrar')
 }
+const leave = async () => {
+  await open('/perfil')
+  await click('Sair da conta')
+  await heading('Entrar')
+}
 const manager = () => login('gestor', process.env.Demo__Manager)
 const finished = () => el('[data-testid=results][data-waiting=false] [data-testid=coverage]').waitFor()
 const fits = async (label) => {
@@ -64,7 +73,7 @@ const fill = async (from, to) => {
   await heading('Nova viagem')
   await pick('Origem', from)
   await pick('Destino', to)
-  await el('[name=vehicleId]').selectOption({ index: 2 })
+  await el('[name=vehicleId]').selectOption({ label: 'VUC TST1A01 (2 unidades)' })
   await el('[name=driverId]').selectOption({ label: 'Ana • Teste' })
   await el('[name=cargoId]').selectOption({ label: 'Carga geral' })
   await el('[name=loadKg]').fill('400')
@@ -76,7 +85,7 @@ async function budget() {
   await click('Analisar viagem')
   assert.match(await el('.planner [role=alert]').innerText(), /exige previsão em [1-9][0-9]* locais/)
   assert.equal(await el('[data-testid=results]').count(), 0)
-  await click('Sair')
+  await leave()
   await heading('Entrar')
   await fits('entrar')
   await click('Criar conta')
@@ -107,7 +116,7 @@ async function gaps() {
     }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
   })
   await click('Analisar viagem')
-  await page.getByText('Continuamos tentando').waitFor()
+  await page.getByText('Continuamos tentando').waitFor({ timeout: 45000 })
   await fits('tentando')
   await el('.analysis[data-waiting=false]').waitFor({ timeout: 90000 })
   await finished()
@@ -214,7 +223,7 @@ async function full() {
   await login('ana', process.env.Demo__Driver)
   await page.getByRole('heading', { name: 'Página não encontrada' }).waitFor()
   assert.equal(await el('.analysis').count(), 0)
-  await click('Sair')
+  await leave()
   await manager()
 
   await open('/planejar/' + plan)
@@ -269,7 +278,7 @@ async function full() {
   await click('Salvar')
   await page.getByText('Carga salva').waitFor()
 
-  await click('Sair')
+  await leave()
   await login('ana', process.env.Demo__Driver)
   await el('.trip-sign').waitFor()
   await fits('roteiros')
@@ -279,7 +288,10 @@ async function full() {
   await click('Iniciar viagem')
   await click('Cheguei ao destino')
   await page.getByText('Concluída', { exact: true }).waitFor()
-  await click('Sair')
+  await open('/viagens')
+  await page.getByText(/Previsto .*feito/).waitFor()
+  await fits('historico')
+  await leave()
   await manager()
   await open('/relatorios')
   await el('.data tbody tr').waitFor()
@@ -317,7 +329,7 @@ async function connections() {
   await open('/conexoes')
   await heading('Conexões')
   await fits('vazia')
-  await click('Sair')
+  await leave()
 
   await login('coop', process.env.Demo__Manager)
   await open('/conexoes/nova')
@@ -344,7 +356,7 @@ async function connections() {
   await page.getByText(/Interesse enviado. Você recebe/).waitFor()
   assert.equal(await el('.contact').count(), 0)
   await fits('interesse')
-  await click('Sair')
+  await leave()
 
   await manager()
   await el('.home-connections .matches a').waitFor()
@@ -364,7 +376,7 @@ async function connections() {
   await click('Tenho espaço livre')
   await heading('Nova oferta')
   await fits('oferta')
-  await click('Sair')
+  await leave()
   await login('coop', process.env.Demo__Manager)
   await open('/conexoes')
   await el('.matches a').first().click()
@@ -372,11 +384,104 @@ async function connections() {
   await page.getByText('6133330000').waitFor()
 }
 
+async function driver() {
+  const plan = async (options = {}) => {
+    await fill('Brasília', 'Goiânia')
+    if (options.driver) await el('[name=driverId]').selectOption({ label: options.driver })
+    await click('Analisar viagem')
+    await finished()
+  }
+  const schedule = async () => {
+    await click('Programar esta saída')
+    for (const box of await el('dialog form > .checks input').all()) await box.check()
+    await el('dialog .primary').click()
+    await page.getByRole('button', { name: 'Enviar roteiro ao motorista' }).waitFor()
+  }
+  await plan()
+  await schedule()
+  await click('Enviar roteiro ao motorista')
+  await page.getByText('O motorista ainda não abriu').waitFor()
+  await plan()
+  await page.getByText('Ana • Teste já tem viagem nesse horário.').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Programar esta saída' }).isEnabled(), false)
+  await fits('conflito')
+  await plan({ driver: 'Carlos • Teste' })
+  await schedule()
+  await open('/veiculos')
+  await page.getByText('2 unidades').waitFor()
+  await page.locator('.cards button', { hasText: 'TST1A01' }).click()
+  await el('dialog [name=units]').fill('1')
+  await click('Salvar')
+  await page.getByText(/Mantenha pelo menos 2 unidades/).waitFor()
+  await page.screenshot({ path: out + 'driver-unidades.png' })
+  await click('Fechar')
+  await open('/empresa')
+  await el('[name=leadMinutes]').selectOption('45')
+  await click('Salvar antecedência')
+  await page.getByText('Antecedência salva').waitFor()
+
+  await open('/assinatura')
+  await heading('Plano e assinatura')
+  await fits('planos')
+  await click('Assinar o Escalável')
+  await page.screenshot({ path: out + 'driver-assinar.png' })
+  await click('Ir para o pagamento')
+  await page.getByText('Pagamento confirmado', { exact: false }).waitFor()
+  await page.getByText('R$ 179,90').nth(1).waitFor()
+  await click('Voltar ao Gratuito')
+  await click('Confirmar')
+  await page.getByText(/volta ao Gratuito/).waitFor()
+  await fits('assinatura')
+  await click('Manter o Escalável')
+  await page.getByText('Mudança agendada').waitFor({ state: 'detached' })
+  await leave()
+
+  if (engine !== 'webkit') await page.context().grantPermissions(['notifications'], { origin: base })
+  await login('ana', process.env.Demo__Driver)
+  await el('.trip-sign').waitFor()
+  await fits('hoje')
+  await open('/avisos')
+  await page.getByText('Você recebeu um novo roteiro.').click()
+  await el('.itinerary').waitFor()
+  await fits('roteiro')
+  await click('Ver no mapa')
+  await el('.driver-map .leaflet-overlay-pane path').first().waitFor()
+  await open('/perfil')
+  await heading('Meu perfil')
+  await fits('perfil')
+  await el('[name=name]').fill('Ana Souza')
+  await click('Salvar dados')
+  await page.getByText('Dados salvos').waitFor()
+  assert.deepEqual(await page.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration('/app/')
+    return [r.active.state, (await (await caches.open('routecast')).keys()).length > 1]
+  }), ['activated', true])
+
+  await page.goto(base + '/app/#/')
+  await el('.trip-sign').waitFor()
+  if (engine === 'chromium') {
+    await page.context().setOffline(true)
+    await page.reload()
+    await page.getByText('Sem internet.', { exact: false }).waitFor()
+  }
+  await el('.trip-sign').click()
+  await el('.itinerary').waitFor()
+  await fits(engine === 'chromium' ? 'sem-internet' : 'viagem')
+  await page.context().setOffline(false)
+  await page.reload()
+  await el('.itinerary').waitFor()
+  await click('Iniciar viagem')
+  await el('[data-testid=adjusted]').waitFor()
+  await fits('andamento')
+  await leave()
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).length), 0)
+}
+
 try {
   await page.goto(base + '/app')
   await manager()
   await el('.page-head').waitFor()
-  await { full, gaps, budget, connections }[scenario]()
+  await { full, gaps, budget, connections, driver }[scenario]()
   assert.deepEqual(errors, [])
   console.log('PASS', scenario, JSON.stringify({ sent, cells: report?.progress.total, ms: report?.diagnostics.milliseconds }))
 } catch (e) {

@@ -31,6 +31,12 @@ for name in manager driver jwt; do
     [[ -f "$state/$name" ]] || openssl rand -hex 48 | cut -c "1-$([[ $name == jwt ]] && echo 96 || echo 28)" >"$state/$name"
     [[ -O "$state/$name" && ! -L "$state/$name" && $(stat -c %a "$state/$name") == 600 ]] || exit 1
 done
+if [[ ! -f "$state/push" ]]; then
+    node -e '
+        const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }), key = privateKey.export({ format: "jwk" })
+        const both = Buffer.concat([Buffer.from([4]), Buffer.from(key.x, "base64url"), Buffer.from(key.y, "base64url")]).toString("base64url")
+        console.log(`export Push__PublicKey=${both} Push__PrivateKey=${key.d}`)' >"$state/push"
+fi
 if [[ ! -f "$state/postgres/PG_VERSION" ]]; then
     initdb -D "$state/postgres" --no-locale -E UTF8 --auth-local=trust --auth-host=reject >/dev/null
 fi
@@ -53,6 +59,7 @@ fi
 export DOTNET_ENVIRONMENT=Development ASPNETCORE_ENVIRONMENT=Development
 export ConnectionStrings__DefaultConnection="Host=$dir;Database=routecast_test;Username=$(id -un)"
 export Demo__Manager="$(cat "$state/manager")" Demo__Driver="$(cat "$state/driver")" Jwt__Key="$(cat "$state/jwt")"
+source "$state/push"
 export ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=RouteCast.Demo App__WebRoot="$PWD/src/RouteCast.Web/dist-app"
 export Logging__LogLevel__Default=Warning
 [[ ${1:-} != --scheduler ]] || export Registry__Scheduler=true

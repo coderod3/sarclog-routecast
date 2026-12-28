@@ -35,7 +35,9 @@ backend() {
     group planejamento "$T~PlanningHttpLifecycle" & jobs+=($!)
     group viagens "$T~OperationsHttpLifecycle" & jobs+=($!)
     group latencia "$T~ControlledLatency" & jobs+=($!)
-    group ciclo "$T~CycleTests&$T!~LongestSupported" & jobs+=($!)
+    local driver="$T~SubscriptionIsHired|$T~DriverFollows|$T~VehicleAndDriver"
+    group motorista "$driver" & jobs+=($!)
+    group ciclo "$T~CycleTests&$T!~LongestSupported&$T!~SubscriptionIsHired&$T!~DriverFollows&$T!~VehicleAndDriver" & jobs+=($!)
     wait_all "${jobs[@]}"
     python3 - "$logs/coverage" <<'PY'
 import glob, sys, xml.etree.ElementTree as xml
