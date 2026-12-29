@@ -16,7 +16,7 @@ namespace RouteCast.Api.Accounts;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record Signup(string Name, string Email, string Password, [property: JsonRequired] AccountKind Kind,
     string Document, bool AcceptTerms, bool AcceptPrivacy);
-public sealed record Credentials(string Email, string Password);
+public sealed record Credentials(string Email, string Password, bool Device = false);
 public sealed record EmailRequest(string Email);
 public sealed record LinkRequest(string Token);
 public sealed record ResetRequest(string Token, string Password);
@@ -184,7 +184,7 @@ public sealed class AccountService(RouteCastDbContext db, IPasswordHasher<User> 
             .SingleAsync(m => m.UserId == tenant.UserId && m.Stamp == tenant.Stamp, ct);
         return Results.Ok(new
         {
-            accessToken = settings.Issue(member, clock.GetUtcNow()),
+            accessToken = settings.Issue(member, clock.GetUtcNow(), tenant.Device),
             role = member.User.Role.ToString(),
             name = member.User.Name,
             company = member.Company.Name
@@ -204,7 +204,7 @@ public sealed class AccountService(RouteCastDbContext db, IPasswordHasher<User> 
         if (!member.Confirmed || member.User.Role is not (UserRole.Manager or UserRole.Driver)) return Results.Unauthorized();
         return Results.Ok(new
         {
-            accessToken = settings.Issue(member, clock.GetUtcNow()),
+            accessToken = settings.Issue(member, clock.GetUtcNow(), request.Device),
             role = member.User.Role.ToString(),
             name = member.User.Name,
             company = member.Company.Name

@@ -647,6 +647,57 @@ namespace RouteCast.Api.Data.Migrations
                     b.ToTable("AnalysisOperation");
                 });
 
+            modelBuilder.Entity("RouteCast.Api.Planning.DriverReport", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<double?>("AccuracyMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset?>("LocatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Place")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("Received")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "PlanId");
+
+                    b.HasIndex("CompanyId", "UserId");
+
+                    b.ToTable("DriverReport");
+                });
+
             modelBuilder.Entity("RouteCast.Api.Planning.ForecastEvidence", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -1435,6 +1486,28 @@ namespace RouteCast.Api.Data.Migrations
                     b.HasOne("RouteCast.Api.Planning.PlannedRoute", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RouteCast.Api.Planning.DriverReport", b =>
+                {
+                    b.HasOne("RouteCast.Api.Accounts.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RouteCast.Api.Planning.PlannedRoute", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RouteCast.Api.Accounts.Membership", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "UserId")
+                        .HasPrincipalKey("CompanyId", "UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

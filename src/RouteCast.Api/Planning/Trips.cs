@@ -10,7 +10,9 @@ namespace RouteCast.Api.Planning;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public record ShareTrip(long Version, Guid DriverId, string? Email = null, string? Phone = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public record StartTrip(long Version, bool AcknowledgeAlert = false);
+public record StartTrip(long Version, bool AcknowledgeAlert = false, DateTimeOffset? At = null);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record FinishTrip(DateTimeOffset? At = null);
 
 internal static class TripEndpoints
 {
@@ -25,8 +27,11 @@ internal static class TripEndpoints
         members.MapGet("/trips", (Planner p, CancellationToken ct) => p.Trips(ct));
         members.MapGet("/trips/{id:guid}", (Guid id, Planner p, CancellationToken ct) => p.Trip(id, ct));
         members.MapPost("/trips/{id:guid}/start", (Guid id, StartTrip input, Planner p, CancellationToken ct) =>
-            p.Progress(id, input, ct));
-        members.MapPost("/trips/{id:guid}/finish", (Guid id, Planner p, CancellationToken ct) => p.Progress(id, null, ct));
+            p.Progress(id, input, input.At, ct));
+        members.MapPost("/trips/{id:guid}/finish", (Guid id, FinishTrip? input, Planner p, CancellationToken ct) =>
+            p.Progress(id, null, input?.At, ct));
+        members.MapPost("/trips/{id:guid}/reports", (Guid id, ReportForm input, Planner p, CancellationToken ct) => p.Report(id, input, ct));
+        managers.MapGet("/plans/{id:guid}/reports", (Guid id, Planner p, CancellationToken ct) => p.Reports(id, ct));
         members.MapGet("/inbox", (Planner p, CancellationToken ct) => p.Inbox(ct));
         members.MapPost("/inbox/{id:guid}/read", (Guid id, Planner p, CancellationToken ct) => p.MarkRead(id, ct));
     }
@@ -122,6 +127,7 @@ public sealed partial class Planner
                           join v in db.Vehicles on p.VehicleId equals v.Id
                           orderby p.Departure descending
                           select new { Plan = p, o.Arrival, v.Plate, v.Type.Category }).AsNoTracking().Take(100).ToListAsync(ct);
+        var company = await db.Companies.Where(c => c.Id == CompanyId).Select(c => new { c.Name, c.Phone, c.LeadMinutes }).SingleAsync(ct);
         return Results.Ok(rows.Select(x =>
         {
             var draft = Read<Draft>(x.Plan.Draft);
@@ -142,7 +148,10 @@ public sealed partial class Planner
                 x.Plate,
                 x.Category,
                 from = draft.Origin.Label,
-                to = draft.Destination.Label
+                to = draft.Destination.Label,
+                company = company.Name,
+                company.Phone,
+                company.LeadMinutes
             };
         }));
     }
@@ -159,7 +168,7 @@ public sealed partial class Planner
         return await Itinerary(id, (await Current(plan, ct)).Id, ct, plan);
     }
 
-    internal async Task<IResult> Progress(Guid id, StartTrip? input, CancellationToken ct)
+    internal async Task<IResult> Progress(Guid id, StartTrip? input, DateTimeOffset? at, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Companies.FromSqlInterpolated(
@@ -167,7 +176,7 @@ public sealed partial class Planner
         var plan = await Assigned().SingleOrDefaultAsync(p => p.Id == id, ct);
         if (plan == null || !await db.Memberships.AnyAsync(m => m.CompanyId == CompanyId && m.UserId == tenant.UserId &&
             m.Active && m.Company.Active && m.Stamp == tenant.Stamp, ct)) return Results.NotFound();
-        var now = Now;
+        var now = Happened(at);
         if (input != null)
         {
             if (plan.Started.HasValue) return Results.Ok(new { plan.Started, plan.Version });
@@ -205,7 +214,8 @@ public sealed partial class Planner
         else
         {
             if (plan.Finished.HasValue) return Results.Ok(new { plan.Finished, plan.Version });
-            if (plan.Status != PlanStatus.InProgress || now < plan.Started) return Results.Conflict();
+            if (plan.Status != PlanStatus.InProgress) return Results.Conflict();
+            if (now < plan.Started) now = plan.Started.Value;
             plan.Finished = now;
             plan.Status = PlanStatus.Completed;
             await CancelWork(plan, ct);

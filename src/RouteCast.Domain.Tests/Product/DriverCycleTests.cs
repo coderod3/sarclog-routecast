@@ -128,7 +128,32 @@ public partial class CycleTests
         var listed = Assert.Single((await p.Ok("trips", driver)).EnumerateArray());
         Assert.Equal(At((await p.Ok("trips/" + id, driver)).GetProperty("operation"), "arrival"), At(listed, "arrival"));
         Assert.Equal(At(listed, "planned").AddMinutes(12), At(listed, "arrival"));
-        await p.Ok($"trips/{id}/finish", driver, new { });
+
+        var help = new ReportForm(Guid.NewGuid(), ReportKind.Help, p.Clock.Now.AddMinutes(-2), -22.72, -47.10, 12, p.Clock.Now.AddMinutes(-2), " Pneu furado ");
+        Assert.Equal(400, (await p.Send($"trips/{id}/reports", driver, help with { Longitude = null })).Status);
+        Assert.Equal(404, (await p.Send($"trips/{id}/reports", manager, help)).Status);
+        await p.Ok($"trips/{id}/reports", driver, help);
+        await p.Ok($"trips/{id}/reports", driver, help);
+        await p.Ok($"trips/{id}/reports", driver, new ReportForm(Guid.NewGuid(), ReportKind.Help, p.Clock.Now, -22.72, -47.10, 12, p.Clock.Now.AddDays(-2)));
+        Assert.Equal(403, (await p.Send(plan.Path + "/reports", driver)).Status);
+        var reports = await p.Ok(plan.Path + "/reports", manager);
+        Assert.Equal(2, reports.GetArrayLength());
+        Assert.Equal(p.Clock.Now.AddDays(-2), At(reports[0], "locatedAt"));
+        Assert.Equal("Pneu furado", reports[1].GetProperty("note").GetString());
+        Assert.NotNull(reports[1].GetProperty("place").GetString());
+        var informed = (await p.Ok("inbox", manager)).EnumerateArray().Where(x => x.GetProperty("message").GetString() == "DriverHelp").ToArray();
+        Assert.Equal(2, informed.Length);
+        Assert.Contains(informed, x => x.GetProperty("condition").GetString() == "Pneu furado");
+
+        for (int i = 2; i < 60; i++)
+            await p.Ok($"trips/{id}/reports", driver, new ReportForm(Guid.NewGuid(), ReportKind.Stopped, p.Clock.Now));
+        Assert.Equal(409, (await p.Send($"trips/{id}/reports", driver, new ReportForm(Guid.NewGuid(), ReportKind.Stopped, p.Clock.Now))).Status);
+
+        p.Clock.Now = p.Clock.Now.AddHours(1);
+        var arrived = p.Clock.Now.AddMinutes(-20);
+        await p.Ok($"trips/{id}/finish", driver, new FinishTrip(arrived));
+        Assert.Equal(arrived, At((await p.Ok("trips/" + id, driver)).GetProperty("operation"), "finished"));
+        Assert.Equal(409, (await p.Send($"trips/{id}/reports", driver, new ReportForm(Guid.NewGuid(), ReportKind.Stopped, p.Clock.Now))).Status);
 
         p.World.PushAnswer = HttpStatusCode.Gone;
         var next = await Programmed(p, manager, trip with { Target = p.Clock.Now.AddHours(48) });

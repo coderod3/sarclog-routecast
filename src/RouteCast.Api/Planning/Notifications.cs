@@ -23,12 +23,13 @@ public sealed partial class Planner
         urgent.Clear();
     }
 
-    private void Inform(PlannedRoute plan, Guid recipient, string message)
+    private Work Inform(PlannedRoute plan, Guid recipient, string message, string? reference = null)
     {
-        var delivery = Queue(plan, WorkKind.Delivery, Now, $"event/{plan.Version}/{message}/{recipient}");
+        var delivery = Queue(plan, WorkKind.Delivery, Now, $"event/{reference ?? plan.Version.ToString()}/{message}/{recipient}");
         delivery.Recipient = recipient;
         delivery.Message = message;
         if (internalClaim == null) urgent.Add(delivery.Id);
+        return delivery;
     }
 
     internal async Task<IResult> Notices(NoticeRules input, CancellationToken ct)
@@ -46,11 +47,11 @@ public sealed partial class Planner
         return Results.NoContent();
     }
 
-    private async Task Managers(PlannedRoute plan, string message, CancellationToken ct)
+    private async Task<Work[]> Managers(PlannedRoute plan, string message, CancellationToken ct, string? reference = null)
     {
         var ids = await db.Memberships.Where(m => m.CompanyId == CompanyId && m.Active && m.Confirmed &&
             m.User.Role == UserRole.Manager).Select(m => m.UserId).ToListAsync(ct);
-        foreach (var recipient in ids) Inform(plan, recipient, message);
+        return [.. ids.Select(recipient => Inform(plan, recipient, message, reference))];
     }
 
     private async Task Regenerate(PlannedRoute plan, OptionRecord option, CancellationToken ct)
@@ -113,6 +114,9 @@ public sealed partial class Planner
         {
             var (title, text) = Messages.Describe(job.Message!);
             var facts = new List<(string, string)> { ("Viagem", route) };
+            if (job.Entry is { } happened) facts.Add(("Enviado", Clock(happened)));
+            if (job.Place != null) facts.Add(("Perto de", job.Place));
+            if (job.Condition != null) facts.Add(("Mensagem", job.Condition));
             if (departure is { } leaving) facts.Add(("Saída", Clock(leaving)));
             if (job.Recipient != plan.DriverId) facts.Add(("Motorista", driver));
             var action = job.Message!.StartsWith("Usage", StringComparison.Ordinal) ? "Ver meu plano" : job.Recipient == plan.DriverId ? "Ver roteiro" : "Ver viagem";

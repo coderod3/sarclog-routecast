@@ -173,6 +173,7 @@ internal static class PlanningModel
         Table<SegmentAssessment>();
         Table<ForecastEvidence>();
         Table<PlanEvent>();
+        Table<DriverReport>();
         Link<PlannedRoute, Vehicle>("VehicleId");
         Link<PlannedRoute, CargoType>("CargoId");
         model.Entity<Membership>().HasAlternateKey(m => new { m.CompanyId, m.UserId });
@@ -190,6 +191,10 @@ internal static class PlanningModel
         Link<ForecastEvidence, SegmentAssessment>("AssessmentId");
         Link<PlanEvent, PlannedRoute>("PlanId");
         Link<PlanEvent, OptionRecord>("OptionId");
+        Link<DriverReport, PlannedRoute>("PlanId");
+        model.Entity<DriverReport>().Property(x => x.Note).HasMaxLength(300);
+        model.Entity<DriverReport>().HasOne<Membership>().WithMany().HasForeignKey(r => new { r.CompanyId, r.UserId })
+            .HasPrincipalKey(m => new { m.CompanyId, m.UserId }).OnDelete(DeleteBehavior.Restrict);
         var plan = model.Entity<PlannedRoute>();
         plan.Property(x => x.Version).IsConcurrencyToken();
         plan.HasIndex(x => new { x.CompanyId, x.Status, x.Departure });

@@ -24,6 +24,7 @@ public sealed class AccountSettings(string secret, Uri baseUri, string terms, st
     private const string Issuer = "routecast";
     private const string Audience = "routecast-registry";
     private static readonly TimeSpan ManagerSession = TimeSpan.FromMinutes(30), DriverSession = TimeSpan.FromDays(7);
+    internal const string DeviceClaim = "device";
     private readonly SymmetricSecurityKey key = new(System.Text.Encoding.UTF8.GetBytes(secret));
     public Uri BaseUri { get; } = baseUri;
     public string TermsVersion { get; } = terms;
@@ -31,10 +32,10 @@ public sealed class AccountSettings(string secret, Uri baseUri, string terms, st
     public int ConfirmationMinutes { get; } = confirmationMinutes;
     public int ResetMinutes { get; } = resetMinutes;
 
-    public string Issue(Membership member, DateTimeOffset now) =>
+    public string Issue(Membership member, DateTimeOffset now, bool device = false) =>
         new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(Issuer, Audience,
-            [new("sub", member.UserId.ToString()), new("stamp", member.Stamp.ToString())],
-            now.UtcDateTime, now.Add(member.User.Role == UserRole.Driver ? DriverSession : ManagerSession).UtcDateTime, new(key, SecurityAlgorithms.HmacSha256)));
+            [new("sub", member.UserId.ToString()), new("stamp", member.Stamp.ToString()), .. device ? [new Claim(DeviceClaim, "1")] : Array.Empty<Claim>()],
+            now.UtcDateTime, now.Add(device || member.User.Role == UserRole.Driver ? DriverSession : ManagerSession).UtcDateTime, new(key, SecurityAlgorithms.HmacSha256)));
 
     public TokenValidationParameters Validation() => new()
     {
@@ -55,6 +56,7 @@ public sealed class Tenant
     public Guid UserId { get; internal set; }
     public Guid Stamp { get; internal set; }
     public Guid Id { get; internal set; }
+    public bool Device { get; internal set; }
 }
 
 public static class AccountEndpoints
@@ -143,6 +145,7 @@ public static class AccountEndpoints
         tenant.Id = member.CompanyId;
         tenant.UserId = id;
         tenant.Stamp = stamp;
+        tenant.Device = context.Principal!.HasClaim(AccountSettings.DeviceClaim, "1");
         context.Principal = new ClaimsPrincipal(new ClaimsIdentity(
             [new(ClaimTypes.NameIdentifier, id.ToString()), new(ClaimTypes.Role, member.Role.ToString())], Scheme));
     }
